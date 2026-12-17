@@ -80,8 +80,23 @@ interface HazardVisual {
   orbRing?: THREE.Mesh;
 }
 
+interface PuffSlot {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: THREE.Color;
+}
+
 const MAX_PROJECTILES = 240;
 const MAX_PARTICLES = 260;
+const MAX_PUFFS = 110;
 const MAX_SHOCKWAVES = 20;
 const MAX_AMBIENT_MOTES = 72;
 const ROAD_SEGMENTS = 50;
@@ -211,6 +226,7 @@ export class BattlefieldEngine {
   private captainGroup: THREE.Group;
   private activeWeapon: WeaponId = 'blue_falcon';
   private muzzleTimer = 0;
+  private lastFootstepHalf = -1;
 
   // Squad Pool
   private squadPool: SquadRig[] = [];
@@ -240,11 +256,14 @@ export class BattlefieldEngine {
   private breachMatLeft: THREE.MeshBasicMaterial;
   private breachMatRight: THREE.MeshBasicMaterial;
 
-  // Instanced Projectiles & Pooled Particles
+  // Instanced Projectiles, Pooled Sparks & Stylized Cartoon Smoke/Dust Puffs
   private projInstanced: THREE.InstancedMesh;
   private particleInstanced: THREE.InstancedMesh;
   private particles: ParticleSlot[] = [];
   private particleCursor = 0;
+  private puffInstanced: THREE.InstancedMesh;
+  private puffs: PuffSlot[] = [];
+  private puffCursor = 0;
   private shockwaves: ShockwaveSlot[] = [];
 
   // Shared Geometries & Materials
@@ -496,6 +515,39 @@ export class BattlefieldEngine {
     }
     this.particleInstanced.instanceMatrix.needsUpdate = true;
     this.scene.add(this.particleInstanced);
+
+    // Instanced Stylized Cartoon Smoke & Sprint Dust Puffs (Clash Royale pop-and-shrink clouds!)
+    const puffGeo = new THREE.IcosahedronGeometry(0.34, 1);
+    const puffMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.92,
+      metalness: 0.0,
+    });
+    this.sharedGeos.push(puffGeo);
+    this.sharedMats.push(puffMat);
+    this.puffInstanced = new THREE.InstancedMesh(puffGeo, puffMat, MAX_PUFFS);
+    this.puffInstanced.frustumCulled = false;
+    this.puffInstanced.count = MAX_PUFFS;
+    for (let i = 0; i < MAX_PUFFS; i++) {
+      this.puffs.push({
+        active: false,
+        x: 0,
+        y: -100,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        life: 0,
+        maxLife: 0.5,
+        size: 0,
+        color: new THREE.Color(0xffffff),
+      });
+      _mat4.makeScale(0, 0, 0);
+      this.puffInstanced.setMatrixAt(i, _mat4);
+      this.puffInstanced.setColorAt(i, _color.setHex(0xffffff));
+    }
+    this.puffInstanced.instanceMatrix.needsUpdate = true;
+    this.scene.add(this.puffInstanced);
 
     // Pooled Shockwave Rings
     const ringGeo = new THREE.RingGeometry(0.65, 1.0, 24);
@@ -1034,6 +1086,37 @@ export class BattlefieldEngine {
     }
   }
 
+  private spawnPuffs(
+    x: number,
+    y: number,
+    z: number,
+    count: number,
+    colorHex: number,
+    spread = 2.4,
+    baseSize = 1.0,
+    baseVz = 5.5,
+    baseVy = 1.8,
+    maxLife = 0.48,
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const p = this.puffs[this.puffCursor];
+      this.puffCursor = (this.puffCursor + 1) % MAX_PUFFS;
+      p.active = true;
+      const ang = Math.random() * Math.PI * 2;
+      const rad = Math.random() * 0.25;
+      p.x = x + Math.cos(ang) * rad;
+      p.y = y + Math.random() * 0.16;
+      p.z = z + Math.sin(ang) * rad;
+      p.vx = Math.cos(ang) * spread * (0.4 + Math.random() * 0.7);
+      p.vy = baseVy * (0.6 + Math.random() * 0.7);
+      p.vz = baseVz + (Math.random() - 0.5) * spread * 0.8;
+      p.maxLife = maxLife * (0.8 + Math.random() * 0.4);
+      p.life = p.maxLife;
+      p.size = baseSize * (0.75 + Math.random() * 0.55);
+      p.color.setHex(colorHex);
+    }
+  }
+
   private spawnShockwave(x: number, z: number, colorHex: number, maxScale = 4.5, yOffset = 0): void {
     const slot = this.shockwaves.find((s) => !s.active) ?? this.shockwaves[0];
     slot.active = true;
@@ -1115,36 +1198,44 @@ export class BattlefieldEngine {
       const { wx, wy } = project(ev.x, ev.z);
       switch (ev.type) {
         case 'shot':
-          this.muzzleTimer = 0.045;
+          this.muzzleTimer = 0.055;
           break;
         case 'gate_hit':
           this.spawnParticles(wx, wy + 1.5, ev.z, 3, 0xfacc15, 5);
           break;
         case 'gate_flip':
           this.spawnParticles(wx, wy + 1.8, ev.z, 18, 0x38bdf8, 10);
+          this.spawnPuffs(wx, wy + 1.5, ev.z, 6, 0xe0f2fe, 3.2, 1.35, 3.0, 2.2, 0.52);
           this.spawnShockwave(wx, ev.z, 0x38bdf8, 4.8, wy);
           break;
         case 'gate_pass':
           this.spawnParticles(wx, wy + 1.2, ev.z, 14, (ev.value ?? 1) > 0 ? 0x34d399 : 0xef4444, 8);
+          this.spawnPuffs(wx, wy + 1.0, ev.z, 5, (ev.value ?? 1) > 0 ? 0xd1fae5 : 0xfecaca, 2.8, 1.1, 4.5, 2.0, 0.45);
           this.spawnShockwave(wx, ev.z, (ev.value ?? 1) > 0 ? 0x34d399 : 0xef4444, 3.6, wy);
           break;
         case 'enemy_hit':
           this.spawnParticles(wx, wy + 0.9, ev.z, 4, 0xfbbf24, 6);
           break;
         case 'enemy_kill':
-          this.spawnParticles(wx, wy + 0.9, ev.z, ev.heavy ? 20 : 11, ev.heavy ? 0xf59e0b : 0xf97316, 10);
+          this.spawnParticles(wx, wy + 0.9, ev.z, ev.heavy ? 22 : 12, ev.heavy ? 0xf59e0b : 0xf97316, 10);
+          this.spawnPuffs(wx, wy + 0.85, ev.z, ev.heavy ? 8 : 4, 0xfef3c7, 3.6, ev.heavy ? 1.55 : 1.15, 3.8, 2.5, 0.56);
+          this.spawnPuffs(wx, wy + 0.65, ev.z, ev.heavy ? 5 : 2, 0xfdba74, 2.2, ev.heavy ? 1.25 : 0.95, 3.0, 1.8, 0.42);
           if (ev.heavy) this.spawnShockwave(wx, ev.z, 0xf59e0b, 3.8, wy);
           break;
         case 'barrel_explode':
-          this.spawnParticles(wx, wy + 1.0, ev.z, 28, 0xf97316, 14);
+          this.spawnParticles(wx, wy + 1.0, ev.z, 30, 0xf97316, 14);
+          this.spawnPuffs(wx, wy + 1.1, ev.z, 10, 0xfef08a, 5.2, 1.85, 2.5, 3.2, 0.62);
+          this.spawnPuffs(wx, wy + 0.9, ev.z, 7, 0xfb923c, 3.8, 1.6, 2.0, 2.4, 0.52);
           this.spawnShockwave(wx, ev.z, 0xf97316, 6.2, wy);
           break;
         case 'mortar_blast':
           this.spawnParticles(wx, wy + 0.5, ev.z, 18, 0xf97316, 11);
+          this.spawnPuffs(wx, wy + 0.6, ev.z, 8, 0xe7e5e4, 4.4, 1.6, 3.2, 2.8, 0.58);
           this.spawnShockwave(wx, ev.z, 0xef4444, 4.4, wy);
           break;
         case 'boss_enrage':
           this.spawnParticles(wx, wy + 3.5, ev.z, 36, 0xef4444, 15);
+          this.spawnPuffs(wx, wy + 2.8, ev.z, 12, 0xfecaca, 6.2, 2.2, 1.8, 3.4, 0.68);
           this.spawnShockwave(wx, ev.z, 0xef4444, 9.2, wy);
           this.spawnShockwave(wx, ev.z, 0xfacc15, 6.8, wy);
           break;
@@ -1153,6 +1244,7 @@ export class BattlefieldEngine {
           break;
         case 'boss_kill':
           this.spawnParticles(wx, wy + 3.0, ev.z, 44, 0xfacc15, 16);
+          this.spawnPuffs(wx, wy + 2.6, ev.z, 14, 0xfef08a, 6.8, 2.4, 2.0, 3.6, 0.75);
           this.spawnShockwave(wx, ev.z, 0xfacc15, 9.5, wy);
           break;
         case 'support_strike':
@@ -1161,6 +1253,7 @@ export class BattlefieldEngine {
           const p2 = project(-2.4, -24);
           const p3 = project(2.4, -10);
           this.spawnParticles(p1.wx, p1.wy + 1.2, -16, 32, 0x38bdf8, 15);
+          this.spawnPuffs(p1.wx, p1.wy + 1.2, -16, 10, 0xe0f2fe, 5.5, 2.0, 2.5, 3.2, 0.65);
           this.spawnShockwave(p1.wx, -16, 0x38bdf8, 9.0, p1.wy);
           this.spawnShockwave(p2.wx, -24, 0xf59e0b, 6.5, p2.wy);
           this.spawnShockwave(p3.wx, -10, 0xf59e0b, 6.5, p3.wy);
@@ -1169,13 +1262,16 @@ export class BattlefieldEngine {
         case 'player_hurt':
         case 'armor_break':
           this.spawnParticles(wx, wy + 1.0, ev.z, 16, ev.type === 'armor_break' ? 0x38bdf8 : 0xef4444, 9);
+          this.spawnPuffs(wx, wy + 0.9, ev.z, 5, ev.type === 'armor_break' ? 0xbae6fd : 0xfecaca, 3.0, 1.2, 4.0, 1.8, 0.45);
           this.spawnShockwave(wx, ev.z, ev.type === 'armor_break' ? 0x38bdf8 : 0xef4444, 3.4, wy);
           break;
         case 'squad_loss':
           this.spawnParticles(wx, wy + 0.9, ev.z, 10, 0x60a5fa, 7);
+          this.spawnPuffs(wx, wy + 0.7, ev.z, 3, 0xdbeafe, 2.2, 0.95, 4.5, 1.6, 0.42);
           break;
         case 'overdrive':
         case 'field_clear':
+          this.spawnPuffs(wx, wy + 0.9, ev.z, 6, 0xfef08a, 3.8, 1.3, 3.5, 2.2, 0.48);
           this.spawnShockwave(wx, ev.z, 0xfacc15, 4.6, wy);
           break;
       }
@@ -1186,17 +1282,18 @@ export class BattlefieldEngine {
     this.applyBiomeTheme(sim.biome);
     this.consumeEvents(sim.events, sim.distance, sim.biome);
 
-    // Scroll curving road, guardrails, terraced countryside/mountain skirts & roadside landmarks
+    // Scroll curving road, curbs & terraced skirts TOWARD camera (+Z) at 1:1 physical distance lock!
+    // Road spans 154m: road repeat=11 (14.0m/tile), curb repeat=24 (6.417m/tile), terrain repeat=14 (11.0m/tile)
     this.updateCurvedWorldGeometry(sim.distance, sim.biome);
-    this.roadTex.offset.y = (sim.distance * 0.145) % 1;
-    this.railTex.offset.y = (sim.distance * 0.145) % 1;
-    this.terrainTex.offset.y = (sim.distance * 0.085) % 1;
+    this.roadTex.offset.y = -((sim.distance / 14.0) % 1);
+    this.railTex.offset.y = -((sim.distance / 6.4167) % 1);
+    this.terrainTex.offset.y = -((sim.distance / 11.0) % 1);
 
-    // Scroll & align biome-specific 3D roadside landmarks along the curved path (strictly in front of camera)
+    // Scroll biome-specific 3D roadside landmarks TOWARD camera (-126 -> +16) at 1:1 lock with terrain!
     const activeSlots = this.biomeScenery[sim.biome] ?? [];
     for (let i = 0; i < activeSlots.length; i++) {
       const slot = activeSlots[i];
-      const z = -4 - (((sim.distance * 1.05 + slot.zSeed) % 130 + 130) % 130);
+      const z = -126 + (((sim.distance + slot.zSeed) % 142 + 142) % 142);
       const rs = sampleRoadTransform(z, sim.distance, sim.biome);
       slot.group.position.set(
         rs.offsetX + slot.side * slot.lateralOffset,
@@ -1204,27 +1301,31 @@ export class BattlefieldEngine {
         z,
       );
       if (slot.spinPart) {
-        slot.spinPart.rotation.z -= dt * (sim.biome === 'meadow' ? 1.15 : 1.8);
+        slot.spinPart.rotation.z -= dt * (sim.biome === 'meadow' ? 1.35 : 2.1);
+      }
+      if (slot.swayPart) {
+        slot.swayPart.rotation.z = Math.sin(sim.time * 4.4 + i * 1.3) * 0.16;
+        slot.swayPart.rotation.x = Math.cos(sim.time * 3.2 + i * 0.9) * 0.11;
       }
       if (slot.waterfallTex) {
-        slot.waterfallTex.offset.y = (sim.time * 0.95) % 1;
+        slot.waterfallTex.offset.y = -((sim.time * 1.1) % 1);
       }
     }
 
     if (sim.biome === 'harbor') {
       for (let i = 0; i < this.sectorArches.length; i++) {
-        const z = -6 - (((sim.distance * 1.15 + i * 34) % 136 + 136) % 136);
+        const z = -124 + (((sim.distance + i * 35) % 140 + 140) % 140);
         const rs = sampleRoadTransform(z, sim.distance, sim.biome);
         this.sectorArches[i].position.set(rs.offsetX, rs.offsetY, z);
         this.sectorArches[i].rotation.y = rs.yaw;
       }
     }
 
-    // Update Ambient Drifting Petals / Pollen / Mist Sparkles (delicate & never obscuring gates)
+    // Update Ambient Drifting Petals / Pollen / Mist Sparkles rushing gently past camera
     const moteScale = sim.biome === 'mountain' ? 0.95 : sim.biome === 'village' ? 1.05 : 0.85;
     for (let i = 0; i < MAX_AMBIENT_MOTES; i++) {
       const m = this.ambientSeeds[i];
-      const mz = -3 - (((sim.distance * 0.72 + -m.z + sim.time * 2.5 * m.speed) % 68 + 68) % 68);
+      const mz = -62 + (((sim.distance * 0.92 + Math.abs(m.z) + sim.time * 2.1 * m.speed) % 74 + 74) % 74);
       const rs = sampleRoadTransform(mz, sim.distance, sim.biome);
       const mx = rs.offsetX + m.x + Math.sin(sim.time * 1.6 * m.speed + m.phase) * 1.6;
       const my =
@@ -1252,14 +1353,41 @@ export class BattlefieldEngine {
       this.captainRig.gatlingBarrels.rotation.z += dt * 26;
     }
 
-    // Captain Strafe Lean, Gait Cycle, Jetpack Flames, Overdrive Energy Wings & Cape
-    this.captainGroup.position.set(sim.playerX, 0, PLAYER_Z);
-    const leanTarget = -THREE.MathUtils.clamp(sim.playerVx * 0.032, -0.34, 0.34);
+    // Distance-Locked Articulated Sprinting, Knee Flexion, Counter-Pumping Arm & Flowing Cloth Cape!
+    const gait = sim.distance * 1.28;
+    const sinG = Math.sin(gait);
+    const cosG = Math.cos(gait);
+    this.captainGroup.position.set(sim.playerX, Math.abs(cosG) * 0.13, PLAYER_Z);
+    const leanTarget = -THREE.MathUtils.clamp(sim.playerVx * 0.036, -0.36, 0.36);
     this.captainGroup.rotation.z = THREE.MathUtils.damp(this.captainGroup.rotation.z, leanTarget, 14, dt);
-    const gait = sim.time * 13.5;
-    this.captainRig.leftLeg.rotation.x = Math.sin(gait) * 0.65;
-    this.captainRig.rightLeg.rotation.x = -Math.sin(gait) * 0.65;
-    this.captainGroup.position.y = Math.abs(Math.sin(gait)) * 0.11;
+
+    // Biomechanical Hip + Knee Flexion (straight on foot-plant, crisp knee bend on toe-off & recovery!)
+    this.captainRig.leftLeg.rotation.x = sinG * 0.72;
+    this.captainRig.rightLeg.rotation.x = -sinG * 0.72;
+    this.captainRig.leftShin.rotation.x = Math.max(0, 0.45 * sinG - 0.85 * cosG) * 0.95;
+    this.captainRig.rightShin.rotation.x = Math.max(0, -0.45 * sinG + 0.85 * cosG) * 0.95;
+
+    // Forward athletic charge pitch + natural shoulder stride twist + pumping off-hand arm!
+    this.captainRig.upperBody.rotation.x = -0.15 + Math.abs(sinG) * 0.04;
+    this.captainRig.upperBody.rotation.y =
+      sinG * 0.11 - THREE.MathUtils.clamp(sim.playerVx * 0.02, -0.18, 0.18);
+    this.captainRig.leftArm.rotation.x = -sinG * 0.72 - 0.12;
+
+    // Emit crisp stylized boot-strike dust/petal puffs on every footstep!
+    const stepHalf = Math.floor(gait / Math.PI);
+    if (sim.distance > 0.4 && stepHalf !== this.lastFootstepHalf) {
+      this.lastFootstepHalf = stepHalf;
+      const bootSide = stepHalf % 2 === 0 ? -0.27 : 0.27;
+      const dustColor =
+        sim.biome === 'meadow'
+          ? 0xfef3c7
+          : sim.biome === 'village'
+            ? 0xfbcfe8
+            : sim.biome === 'mountain'
+              ? 0xe2e8f0
+              : 0xbae6fd;
+      this.spawnPuffs(sim.playerX + bootSide, 0.14, PLAYER_Z + 0.34, 2, dustColor, 1.35, 0.68, 9.8, 1.35, 0.38);
+    }
 
     const flamePulse = 0.84 + Math.sin(sim.time * 34) * 0.22 + (sim.overdriveTimer > 0 ? 0.42 : 0);
     for (let fi = 0; fi < this.captainRig.thrusterFlames.length; fi++) {
@@ -1272,30 +1400,48 @@ export class BattlefieldEngine {
       this.captainRig.overdriveWings.scale.set(wingScale, wingScale, 1);
     }
 
-    for (let i = 0; i < this.captainRig.scarfSegs.length; i++) {
-      const seg = this.captainRig.scarfSegs[i];
-      const wave = Math.sin(sim.time * 10.5 - i * 0.85);
-      seg.position.x = -sim.playerVx * 0.022 * (i + 1) + wave * (0.025 + i * 0.015);
-      seg.position.y = 1.06 - i * 0.17 + Math.cos(sim.time * 11 - i * 0.7) * 0.02;
-      seg.position.z = 0.52 + i * 0.18 + wave * 0.025;
-      seg.rotation.x = 0.72 - i * 0.12 + wave * 0.08;
+    // Smooth Traveling-Wave Vertex Cloth Simulation for the Embroidered Royal Cape!
+    const cPos = this.captainRig.capeGeo.attributes.position as THREE.BufferAttribute;
+    const base = this.captainRig.capeBasePos;
+    const whipX = THREE.MathUtils.clamp(-sim.playerVx * 0.042, -0.45, 0.45);
+    const speedLift = Math.min(0.18, Math.abs(sim.playerVx) * 0.015);
+    for (let i = 0; i < cPos.count; i++) {
+      const bx = base[i * 3 + 0];
+      const by = base[i * 3 + 1];
+      const bz = base[i * 3 + 2];
+      const v = Math.min(1, Math.max(0, -by / 0.94));
+      const v2 = v * v;
+      const w1 = Math.sin(sim.time * 13.5 - v * 5.4 + bx * 2.6);
+      const w2 = Math.cos(sim.time * 19.0 - v * 7.6);
+      cPos.setXYZ(
+        i,
+        bx + whipX * v2 + w2 * 0.028 * v,
+        by + w1 * 0.068 * v2 + speedLift * v2,
+        bz + w1 * 0.11 * v2 + speedLift * 0.65 * v,
+      );
     }
+    cPos.needsUpdate = true;
+    this.captainRig.capeGeo.computeVertexNormals();
 
     if (this.muzzleTimer > 0) {
       this.muzzleTimer -= dt;
       this.captainRig.muzzle.visible = true;
-      this.captainRig.muzzle.rotation.z = sim.time * 42;
-      this.captainRig.gunGroup.position.z = -0.35;
+      this.captainRig.muzzle.rotation.z = sim.time * 48;
+      const mScale = 0.85 + Math.random() * 0.35;
+      this.captainRig.muzzle.scale.setScalar(mScale);
+      this.captainRig.gunGroup.position.z = -0.32;
+      this.captainRig.gunGroup.rotation.x = 0.1;
     } else {
       this.captainRig.muzzle.visible = false;
-      this.captainRig.gunGroup.position.z = THREE.MathUtils.damp(this.captainRig.gunGroup.position.z, -0.46, 18, dt);
+      this.captainRig.gunGroup.position.z = THREE.MathUtils.damp(this.captainRig.gunGroup.position.z, -0.46, 20, dt);
+      this.captainRig.gunGroup.rotation.x = THREE.MathUtils.damp(this.captainRig.gunGroup.rotation.x, 0, 18, dt);
     }
     this.captainRig.shieldHalo.visible = sim.armor > 0;
     if (sim.armor > 0) {
       this.captainRig.shieldHalo.rotation.z = sim.time * 2.2;
     }
 
-    // Update Squad Formation (4-Tier Visual Evolution!)
+    // Update Squad Formation (Distance-Locked Forward Sprint + 4-Tier Visual Evolution!)
     const visibleSquad = Math.min(MAX_VISIBLE_SQUAD, sim.squadCount);
     for (let i = 0; i < MAX_VISIBLE_SQUAD; i++) {
       const sv = this.squadPool[i];
@@ -1308,10 +1454,13 @@ export class BattlefieldEngine {
         const offX = side * (0.82 * pair + (row % 2) * 0.25);
         const offZ = row * 1.02 + pair * 0.22;
         const tx = THREE.MathUtils.clamp(sim.playerX + offX, -ROAD_HALF_WIDTH + 0.65, ROAD_HALF_WIDTH - 0.65);
-        sv.group.position.set(tx, Math.abs(Math.sin(gait + i * 0.9)) * 0.09, PLAYER_Z + offZ);
+        const sg = gait + i * 0.85;
+        sv.group.position.set(tx, Math.abs(Math.cos(sg)) * 0.11, PLAYER_Z + offZ);
         sv.group.rotation.z = this.captainGroup.rotation.z * 0.85;
-        sv.leftLeg.rotation.x = Math.sin(gait + i) * 0.6;
-        sv.rightLeg.rotation.x = -Math.sin(gait + i) * 0.6;
+        sv.leftLeg.rotation.x = Math.sin(sg) * 0.68;
+        sv.rightLeg.rotation.x = -Math.sin(sg) * 0.68;
+        sv.upperBody.rotation.x = -0.13 + Math.abs(Math.sin(sg)) * 0.04;
+        sv.upperBody.rotation.y = Math.sin(sg) * 0.1;
         sv.rank2Fins.visible = sim.squadRank >= 2;
         sv.rank3Barrel.visible = sim.squadRank >= 3;
         sv.rank4Halo.visible = sim.squadRank >= 4;
@@ -1350,7 +1499,7 @@ export class BattlefieldEngine {
       }
     }
 
-    // Sync Enemies + 3D Floating HP Bars + Artillery Recoil + Adaptive Armor Halo
+    // Sync Enemies + Squash-and-Stretch Hit Flinch + Energetic Charge Stride!
     const liveEnemyIds = new Set<number>();
     for (const e of sim.enemies) {
       liveEnemyIds.add(e.id);
@@ -1369,10 +1518,13 @@ export class BattlefieldEngine {
       if (e.dead) {
         mesh.rotation.x = -(1 - e.koTimer / 0.34) * 1.4;
         mesh.scale.setScalar(Math.max(0.05, e.koTimer / 0.34));
+      } else if (e.hitFlash > 0) {
+        // Juicy Clash Royale cartoon squash-and-stretch knock flinch!
+        mesh.rotation.x = -0.18;
+        mesh.scale.set(1.18, 0.84, 1.18);
       } else {
         mesh.rotation.x = 0;
-        const flashScale = e.hitFlash > 0 ? 1.11 : 1.0;
-        mesh.scale.setScalar(flashScale);
+        mesh.scale.set(1, 1, 1);
       }
 
       const body = mesh.getObjectByName('body');
@@ -1390,9 +1542,17 @@ export class BattlefieldEngine {
         const eLeft = body.getObjectByName('leftLeg');
         const eRight = body.getObjectByName('rightLeg');
         if (eLeft && eRight) {
-          const eg = sim.time * 12 + e.id;
-          eLeft.rotation.x = Math.sin(eg) * 0.55;
-          eRight.rotation.x = -Math.sin(eg) * 0.55;
+          const eg = sim.time * (e.archetype === 'shield' ? 8.2 : 12.6) + e.id * 1.7;
+          eLeft.rotation.x = Math.sin(eg) * (e.archetype === 'shield' ? 0.42 : 0.68);
+          eRight.rotation.x = -Math.sin(eg) * (e.archetype === 'shield' ? 0.42 : 0.68);
+          body.position.y = Math.abs(Math.cos(eg)) * (e.archetype === 'shield' ? 0.07 : 0.13);
+          body.rotation.x = e.archetype === 'shield' ? 0.05 : 0.13;
+          body.rotation.z = Math.sin(eg) * 0.07;
+
+          const eArmL = body.getObjectByName('leftArm');
+          const eArmR = body.getObjectByName('rightArm');
+          if (eArmL) eArmL.rotation.x = -Math.sin(eg) * 0.58;
+          if (eArmR) eArmR.rotation.x = Math.sin(eg) * 0.68 - 0.18;
         }
         const telegraph = body.getObjectByName('telegraph');
         if (telegraph) {
@@ -1658,9 +1818,9 @@ export class BattlefieldEngine {
       const isIon = p.weaponId === 'ion_beam';
       const isHoming = p.weaponId === 'homing_pod';
       _scale.set(
-        isIon ? 1.55 : isHoming ? 1.3 : 1.0,
-        isIon ? 1.45 : isHoming ? 1.3 : 1.0,
-        isIon ? 2.5 : isHoming ? 1.45 : 1.15,
+        isIon ? 1.6 : isHoming ? 1.35 : 1.12,
+        isIon ? 1.5 : isHoming ? 1.35 : 1.12,
+        isIon ? 2.95 : isHoming ? 1.85 : 1.58,
       );
       _mat4.compose(_pos, _quat, _scale);
       this.projInstanced.setMatrixAt(i, _mat4);
@@ -1696,6 +1856,36 @@ export class BattlefieldEngine {
     }
     this.particleInstanced.instanceMatrix.needsUpdate = true;
     if (this.particleInstanced.instanceColor) this.particleInstanced.instanceColor.needsUpdate = true;
+
+    // Update Stylized Cartoon Smoke & Footstep Dust Puffs (Plump Pop-In & Smooth Drift!)
+    for (let i = 0; i < MAX_PUFFS; i++) {
+      const p = this.puffs[i];
+      if (!p.active) continue;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.active = false;
+        _mat4.makeScale(0, 0, 0);
+        this.puffInstanced.setMatrixAt(i, _mat4);
+      } else {
+        const t = 1 - p.life / p.maxLife; // 0 -> 1
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.vx *= 1 - Math.min(0.9, dt * 2.5);
+        p.vy *= 1 - Math.min(0.9, dt * 1.8);
+        // Cartoon pop curve: expands fast to full plump volume, then shrinks cleanly to zero
+        const sc = p.size * (t < 0.25 ? 0.45 + (t / 0.25) * 0.85 : 1.3 * (1 - (t - 0.25) / 0.75));
+        _pos.set(p.x, p.y, p.z);
+        _euler.set(t * 2.4 + i, t * 1.8, i * 0.5);
+        _quat.setFromEuler(_euler);
+        _scale.setScalar(Math.max(0.01, sc));
+        _mat4.compose(_pos, _quat, _scale);
+        this.puffInstanced.setMatrixAt(i, _mat4);
+        this.puffInstanced.setColorAt(i, p.color);
+      }
+    }
+    this.puffInstanced.instanceMatrix.needsUpdate = true;
+    if (this.puffInstanced.instanceColor) this.puffInstanced.instanceColor.needsUpdate = true;
 
     // Update Pooled Shockwaves
     for (const sw of this.shockwaves) {

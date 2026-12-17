@@ -3,9 +3,15 @@ import { BossEntity, EnemyArchetype, EnemyEntity, PickupEntity, WeaponId } from 
 
 export interface CaptainRig {
   group: THREE.Group;
+  upperBody: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
-  scarfSegs: THREE.Mesh[];
+  leftShin: THREE.Group;
+  rightShin: THREE.Group;
+  leftArm: THREE.Group;
+  capeMesh: THREE.Mesh;
+  capeGeo: THREE.PlaneGeometry;
+  capeBasePos: Float32Array;
   thrusterFlames: THREE.Mesh[];
   overdriveWings: THREE.Group;
   muzzle: THREE.Group;
@@ -18,6 +24,7 @@ export interface CaptainRig {
 
 export interface SquadRig {
   group: THREE.Group;
+  upperBody: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
   goldTrim: THREE.Mesh;
@@ -146,6 +153,69 @@ function createCarbonWeaveBump(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(3, 3);
+  return tex;
+}
+
+function createRoyalCapeTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+
+  // Rich Clash Royale crimson velvet gradient with painted cloth folds
+  const bg = ctx.createLinearGradient(0, 0, 0, 256);
+  bg.addColorStop(0, '#dc2626');
+  bg.addColorStop(0.55, '#b91c1c');
+  bg.addColorStop(1, '#881337');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Soft vertical painterly drape folds
+  for (let i = 0; i < 6; i++) {
+    const fx = 28 + i * 40;
+    const fold = ctx.createLinearGradient(fx - 16, 0, fx + 16, 0);
+    fold.addColorStop(0, 'rgba(69, 10, 10, 0)');
+    fold.addColorStop(0.5, i % 2 === 0 ? 'rgba(69, 10, 10, 0.24)' : 'rgba(254, 202, 202, 0.14)');
+    fold.addColorStop(1, 'rgba(69, 10, 10, 0)');
+    ctx.fillStyle = fold;
+    ctx.fillRect(fx - 16, 0, 32, 256);
+  }
+
+  // Ornate Royal Gold side & bottom hem embroidery
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(0, 0, 18, 256);
+  ctx.fillRect(238, 0, 18, 256);
+  ctx.fillRect(0, 224, 256, 32);
+
+  // Warm bronze inner piping line
+  ctx.strokeStyle = '#92400e';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(18, 4, 220, 220);
+
+  // Stylized Gold Royal Crown Emblem near lower center
+  ctx.fillStyle = '#fde047';
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(86, 184);
+  ctx.lineTo(78, 128);
+  ctx.lineTo(106, 150);
+  ctx.lineTo(128, 112);
+  ctx.lineTo(150, 150);
+  ctx.lineTo(178, 128);
+  ctx.lineTo(170, 184);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Crown jewel dots
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.arc(128, 166, 8, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -817,85 +887,91 @@ export class SculptAssetRegistry {
       new THREE.Vector2(0.125, 0.36),
     ];
     const greaveGeo = this.regGeo(new THREE.LatheGeometry(greavePts, 10));
-    const bootGeo = this.regGeo(makeExtruded(makeRoundedRectShape(0.31, 0.18, 0.07), 0.45, 0.03, 0.03, 2));
-    const soleGeo = this.regGeo(new THREE.BoxGeometry(0.33, 0.07, 0.47));
+    const bootGeo = this.regGeo(makeExtruded(makeRoundedRectShape(0.32, 0.19, 0.07), 0.46, 0.03, 0.03, 2));
+    const soleGeo = this.regGeo(new THREE.BoxGeometry(0.34, 0.07, 0.48));
 
-    const buildLeg = (side: number): THREE.Group => {
+    const buildLeg = (side: number): { leg: THREE.Group; shin: THREE.Group } => {
       const leg = new THREE.Group();
       leg.position.set(side * 0.25, 0.56, 0);
 
       const thigh = new THREE.Mesh(thighGeo, this.gunmetalMatte);
       thigh.position.set(0, -0.1, 0);
 
+      const knee = new THREE.Mesh(kneeGeo, this.royalGold);
+      knee.position.set(0, -0.19, -0.14);
+
+      // Articulated knee pivot for realistic forward-sprinting flexion!
+      const shin = new THREE.Group();
+      shin.position.set(0, -0.2, 0);
+
       const greave = new THREE.Mesh(greaveGeo, this.royalBlue);
-      greave.position.set(0, -0.44, 0);
+      greave.position.set(0, -0.25, 0);
       greave.castShadow = true;
 
-      const knee = new THREE.Mesh(kneeGeo, this.royalGold);
-      knee.position.set(0, -0.18, -0.145);
-
       const boot = new THREE.Mesh(bootGeo, this.royalGold);
-      boot.position.set(0, -0.46, -0.05);
+      boot.position.set(0, -0.26, -0.05);
       boot.castShadow = true;
 
       const sole = new THREE.Mesh(soleGeo, this.obsidianDark);
-      sole.position.set(0, -0.53, -0.05);
+      sole.position.set(0, -0.33, -0.05);
 
-      leg.add(thigh, greave, knee, boot, sole);
-      return leg;
+      shin.add(greave, boot, sole);
+      leg.add(thigh, knee, shin);
+      return { leg, shin };
     };
 
-    const leftLeg = buildLeg(-1);
-    const rightLeg = buildLeg(1);
+    const leftLegRig = buildLeg(-1);
+    const rightLegRig = buildLeg(1);
+    const leftLeg = leftLegRig.leg;
+    const rightLeg = rightLegRig.leg;
+    const leftShin = leftLegRig.shin;
+    const rightShin = rightLegRig.shin;
     g.add(leftLeg, rightLeg);
 
-    const torsoGeo = this.regGeo(makeExtruded(makeVTaperTorsoShape(0.9, 0.58, 0.7), 0.46, 0.06, 0.06, 2));
+    // Waist-pivoted Upper Body (leans athletically forward + twists naturally on every stride!)
+    const upperBody = new THREE.Group();
+    upperBody.position.set(0, 0.56, 0);
+    g.add(upperBody);
+
+    const torsoGeo = this.regGeo(makeExtruded(makeVTaperTorsoShape(0.92, 0.58, 0.7), 0.46, 0.06, 0.06, 2));
     const torso = new THREE.Mesh(torsoGeo, this.royalBlue);
-    torso.position.set(0, 0.92, 0);
+    torso.position.set(0, 0.36, 0);
     torso.castShadow = true;
 
-    const beltGeo = this.regGeo(makeExtruded(makeRoundedRectShape(0.7, 0.17, 0.05), 0.5, 0.03, 0.03, 1));
+    const beltGeo = this.regGeo(makeExtruded(makeRoundedRectShape(0.72, 0.17, 0.05), 0.5, 0.03, 0.03, 1));
     const belt = new THREE.Mesh(beltGeo, this.gunmetalMatte);
-    belt.position.set(0, 0.6, 0);
+    belt.position.set(0, 0.04, 0);
     const buckle = new THREE.Mesh(
-      this.regGeo(makeExtruded(makeHexShape(0.15, 0.13), 0.1, 0.02, 0.02, 1)),
+      this.regGeo(makeExtruded(makeHexShape(0.16, 0.14), 0.1, 0.02, 0.02, 1)),
       this.royalGold,
     );
-    buckle.position.set(0, 0.6, -0.25);
+    buckle.position.set(0, 0.04, -0.25);
 
-    const chestPlateGeo = this.regGeo(makeExtruded(makeVTaperTorsoShape(0.72, 0.44, 0.4), 0.16, 0.035, 0.035, 2));
+    const chestPlateGeo = this.regGeo(makeExtruded(makeVTaperTorsoShape(0.74, 0.46, 0.42), 0.16, 0.035, 0.035, 2));
     const chestFront = new THREE.Mesh(chestPlateGeo, this.royalGold);
-    chestFront.position.set(0, 0.96, -0.25);
+    chestFront.position.set(0, 0.4, -0.25);
     const chestCore = new THREE.Mesh(
       this.regGeo(makeExtruded(makeHexShape(0.15, 0.16), 0.09, 0.02, 0.02, 1)),
       this.cyanVisor,
     );
-    chestCore.position.set(0, 0.96, -0.33);
+    chestCore.position.set(0, 0.4, -0.33);
 
     // Sculpted Jetpack + Illuminated Spine Reactor + Overdrive Energy Wings
-    const packGeo = this.regGeo(makeExtruded(makeVTaperTorsoShape(0.72, 0.5, 0.58), 0.28, 0.05, 0.05, 2));
+    const packGeo = this.regGeo(makeExtruded(makeVTaperTorsoShape(0.68, 0.48, 0.54), 0.24, 0.05, 0.05, 2));
     const pack = new THREE.Mesh(packGeo, this.gunmetalMatte);
-    pack.position.set(0, 0.96, 0.35);
+    pack.position.set(0, 0.4, 0.31);
 
     const packShield = new THREE.Mesh(
-      this.regGeo(makeExtruded(makeHexShape(0.26, 0.28), 0.09, 0.025, 0.025, 1)),
+      this.regGeo(makeExtruded(makeHexShape(0.24, 0.26), 0.08, 0.025, 0.025, 1)),
       this.royalGold,
     );
-    packShield.position.set(0, 1.0, 0.5);
+    packShield.position.set(0, 0.44, 0.44);
 
     const packCore = new THREE.Mesh(
-      this.regGeo(new THREE.OctahedronGeometry(0.125, 0)),
+      this.regGeo(new THREE.OctahedronGeometry(0.115, 0)),
       this.cyanVisor,
     );
-    packCore.position.set(0, 1.0, 0.56);
-
-    // Illuminated vertical spine conduits on jetpack
-    const spineNodeGeo = this.regGeo(new THREE.BoxGeometry(0.08, 0.06, 0.06));
-    for (let s = 0; s < 3; s++) {
-      const node = new THREE.Mesh(spineNodeGeo, this.cyanVisor);
-      node.position.set(0, 0.72 + s * 0.1, 0.49);
-      g.add(node);
-    }
+    packCore.position.set(0, 0.44, 0.49);
 
     const packWingShape = new THREE.Shape();
     packWingShape.moveTo(0, 0.12);
@@ -905,16 +981,16 @@ export class SculptAssetRegistry {
     packWingShape.closePath();
     const packWingGeo = this.regGeo(makeExtruded(packWingShape, 0.055, 0.015, 0.015, 1));
     const packWingR = new THREE.Mesh(packWingGeo, this.royalGold);
-    packWingR.position.set(0.36, 1.08, 0.36);
+    packWingR.position.set(0.36, 0.52, 0.32);
     packWingR.rotation.y = -0.3;
     const packWingL = new THREE.Mesh(packWingGeo, this.royalGold);
     packWingL.scale.x = -1;
-    packWingL.position.set(-0.36, 1.08, 0.36);
+    packWingL.position.set(-0.36, 0.52, 0.32);
     packWingL.rotation.y = 0.3;
 
     // Overdrive Golden-Cyan Energy Wings (flare dramatically during Overdrive!)
     const overdriveWings = new THREE.Group();
-    overdriveWings.position.set(0, 1.12, 0.42);
+    overdriveWings.position.set(0, 0.56, 0.36);
     const odWingShape = new THREE.Shape();
     odWingShape.moveTo(0, 0.06);
     odWingShape.lineTo(1.25, 0.58);
@@ -939,7 +1015,7 @@ export class SculptAssetRegistry {
     odL.rotation.y = 0.32;
     overdriveWings.add(odL, odR);
     overdriveWings.visible = false;
-    g.add(overdriveWings);
+    upperBody.add(overdriveWings);
 
     // Dual Thruster Bells + Inner/Outer Plasma Plumes
     const bellPts = [
@@ -950,39 +1026,65 @@ export class SculptAssetRegistry {
     ];
     const bellGeo = this.regGeo(new THREE.LatheGeometry(bellPts, 12));
     const glowRimGeo = this.regGeo(new THREE.TorusGeometry(0.135, 0.026, 6, 12).rotateX(Math.PI / 2));
-    const flameGeo = this.regGeo(new THREE.ConeGeometry(0.115, 0.5, 10).rotateX(Math.PI));
-    const innerFlameGeo = this.regGeo(new THREE.ConeGeometry(0.06, 0.32, 8).rotateX(Math.PI));
+    const flameGeo = this.regGeo(new THREE.ConeGeometry(0.105, 0.44, 10).rotateX(Math.PI));
+    const innerFlameGeo = this.regGeo(new THREE.ConeGeometry(0.055, 0.28, 8).rotateX(Math.PI));
     const thrusterFlames: THREE.Mesh[] = [];
     for (const side of [-1, 1]) {
       const bell = new THREE.Mesh(bellGeo, this.obsidianDark);
-      bell.position.set(side * 0.21, 0.72, 0.42);
-      bell.rotation.x = 0.22;
+      bell.position.set(side * 0.22, 0.16, 0.36);
+      bell.rotation.x = 0.24;
       const glowRim = new THREE.Mesh(glowRimGeo, this.cyanVisor);
-      glowRim.position.set(side * 0.21, 0.61, 0.45);
-      glowRim.rotation.x = 0.22;
+      glowRim.position.set(side * 0.22, 0.05, 0.39);
+      glowRim.rotation.x = 0.24;
       const flame = new THREE.Mesh(flameGeo, this.flameCyan);
-      flame.position.set(side * 0.21, 0.4, 0.49);
-      flame.rotation.x = 0.22;
+      flame.position.set(side * 0.22, -0.14, 0.43);
+      flame.rotation.x = 0.24;
       const innerFlame = new THREE.Mesh(innerFlameGeo, this.flameGold);
       innerFlame.position.set(0, 0.06, 0);
       flame.add(innerFlame);
       thrusterFlames.push(flame);
-      g.add(bell, glowRim, flame);
+      upperBody.add(bell, glowRim, flame);
     }
 
-    g.add(torso, belt, buckle, chestFront, chestCore, pack, packShield, packCore, packWingL, packWingR);
+    upperBody.add(torso, belt, buckle, chestFront, chestCore, pack, packShield, packCore, packWingL, packWingR);
 
-    // Articulated Pauldrons
-    const pauldronDomeGeo = this.regGeo(new THREE.SphereGeometry(0.29, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.68));
-    const pauldronRimGeo = this.regGeo(new THREE.TorusGeometry(0.27, 0.056, 8, 16).rotateX(Math.PI / 2));
+    // Articulated Pauldrons + Pumping Off-Hand Left Arm!
+    const pauldronDomeGeo = this.regGeo(new THREE.SphereGeometry(0.3, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.68));
+    const pauldronRimGeo = this.regGeo(new THREE.TorusGeometry(0.28, 0.058, 8, 16).rotateX(Math.PI / 2));
     const trimStudGeo = this.regGeo(new THREE.BoxGeometry(0.12, 0.15, 0.38));
     const armGeo = this.regGeo(new THREE.CapsuleGeometry(0.115, 0.24, 4, 8));
-    for (const side of [-1, 1]) {
-      const pGroup = new THREE.Group();
-      pGroup.position.set(side * 0.58, 1.12, 0);
-      pGroup.rotation.z = -side * 0.34;
+    const gauntletGeo = this.regGeo(makeExtruded(makeRoundedRectShape(0.21, 0.22, 0.06), 0.26, 0.025, 0.025, 1));
+
+    const leftArm = new THREE.Group();
+    leftArm.position.set(-0.58, 0.56, 0);
+    {
+      const pWrap = new THREE.Group();
+      pWrap.rotation.z = 0.34;
       const dome = new THREE.Mesh(pauldronDomeGeo, this.royalBlue);
-      dome.scale.set(1.1, 1.02, 1.18);
+      dome.scale.set(1.12, 1.04, 1.2);
+      dome.castShadow = true;
+      const rim = new THREE.Mesh(pauldronRimGeo, this.royalGold);
+      rim.position.y = -0.04;
+      const trimStud = new THREE.Mesh(trimStudGeo, this.royalGold);
+      trimStud.position.set(0, 0.16, 0);
+      pWrap.add(dome, rim, trimStud);
+
+      const upperArm = new THREE.Mesh(armGeo, this.gunmetalMatte);
+      upperArm.position.set(-0.04, -0.22, -0.04);
+      const forearm = new THREE.Mesh(gauntletGeo, this.royalGold);
+      forearm.position.set(-0.05, -0.36, -0.18);
+      forearm.rotation.x = 0.45;
+      leftArm.add(pWrap, upperArm, forearm);
+      upperBody.add(leftArm);
+    }
+
+    // Right Weapon Shoulder
+    {
+      const pGroup = new THREE.Group();
+      pGroup.position.set(0.58, 0.56, 0);
+      pGroup.rotation.z = -0.34;
+      const dome = new THREE.Mesh(pauldronDomeGeo, this.royalBlue);
+      dome.scale.set(1.12, 1.04, 1.2);
       dome.castShadow = true;
       const rim = new THREE.Mesh(pauldronRimGeo, this.royalGold);
       rim.position.y = -0.04;
@@ -991,27 +1093,27 @@ export class SculptAssetRegistry {
       const upperArm = new THREE.Mesh(armGeo, this.gunmetalMatte);
       upperArm.position.set(0, -0.22, -0.06);
       pGroup.add(dome, rim, trimStud, upperArm);
-      g.add(pGroup);
+      upperBody.add(pGroup);
     }
 
-    // Heroic Royal Helmet
+    // Heroic Royal Knight-Tech Helmet (Chunky Clash Royale Proportions!)
     const helmetGroup = new THREE.Group();
-    helmetGroup.position.set(0, 1.63, 0);
+    helmetGroup.position.set(0, 1.07, 0);
 
-    const helmDome = new THREE.Mesh(this.regGeo(new THREE.SphereGeometry(0.47, 20, 16)), this.royalBlue);
-    helmDome.scale.set(1.02, 0.98, 1.07);
+    const helmDome = new THREE.Mesh(this.regGeo(new THREE.SphereGeometry(0.48, 20, 16)), this.royalBlue);
+    helmDome.scale.set(1.03, 0.99, 1.08);
     helmDome.castShadow = true;
 
     const crestShape = new THREE.Shape();
     crestShape.moveTo(-0.38, -0.02);
     crestShape.lineTo(0.34, -0.02);
-    crestShape.lineTo(0.48, 0.26);
-    crestShape.lineTo(0.1, 0.32);
-    crestShape.lineTo(-0.3, 0.18);
+    crestShape.lineTo(0.48, 0.28);
+    crestShape.lineTo(0.1, 0.34);
+    crestShape.lineTo(-0.3, 0.2);
     crestShape.closePath();
     const crestGeo = this.regGeo(makeExtruded(crestShape, 0.14, 0.03, 0.03, 2).rotateY(Math.PI / 2));
     const crest = new THREE.Mesh(crestGeo, this.royalGold);
-    crest.position.set(0, 0.39, 0.06);
+    crest.position.set(0, 0.4, 0.06);
 
     const chinGuard = new THREE.Mesh(
       this.regGeo(makeExtruded(makeRoundedRectShape(0.46, 0.22, 0.08), 0.24, 0.03, 0.03, 1)),
@@ -1020,7 +1122,7 @@ export class SculptAssetRegistry {
     chinGuard.position.set(0, -0.24, -0.34);
 
     const visorGeo = this.regGeo(
-      new THREE.CylinderGeometry(0.486, 0.472, 0.22, 16, 1, true, Math.PI * 0.68, Math.PI * 0.64),
+      new THREE.CylinderGeometry(0.495, 0.48, 0.22, 16, 1, true, Math.PI * 0.68, Math.PI * 0.64),
     );
     const visor = new THREE.Mesh(visorGeo, this.cyanVisor);
     visor.position.set(0, -0.02, 0);
@@ -1044,47 +1146,50 @@ export class SculptAssetRegistry {
     const antTip = new THREE.Mesh(this.sqEyeGeo, this.cyanVisor);
     antTip.position.set(-0.47, 0.42, 0.13);
     helmetGroup.add(helmDome, crest, chinGuard, visor, antenna, antTip);
-    g.add(helmetGroup);
+    upperBody.add(helmetGroup);
 
-    // Sculpted Flowing Royal Mantle Cloak (smooth overlapping gold-trimmed plates)
+    // Smooth Vertex-Animated Clash Royale Embroidered Crimson & Gold Cloth Cape!
     const collar = new THREE.Mesh(
-      this.regGeo(new THREE.TorusGeometry(0.41, 0.1, 8, 18).rotateX(Math.PI / 2)),
+      this.regGeo(new THREE.TorusGeometry(0.42, 0.095, 8, 18).rotateX(Math.PI / 2)),
       this.crimsonCape,
     );
-    collar.position.set(0, 1.24, 0.04);
-    g.add(collar);
+    collar.position.set(0, 0.66, 0.04);
+    upperBody.add(collar);
 
-    const scarfSegs: THREE.Mesh[] = [];
-    for (let i = 0; i < 4; i++) {
-      const segW = 0.56 + i * 0.08;
-      const segGeo = this.regGeo(makeExtruded(makeRoundedRectShape(segW, 0.048, 0.02), 0.28, 0.014, 0.014, 1));
-      const seg = new THREE.Mesh(segGeo, this.crimsonCape);
-      // Gold side hem trim on every cloak segment for crisp royal-tech silhouette
-      const trimGeo = this.regGeo(new THREE.BoxGeometry(0.04, 0.056, 0.28));
-      const trimL = new THREE.Mesh(trimGeo, this.royalGold);
-      trimL.position.set(-segW * 0.49, 0, 0);
-      const trimR = new THREE.Mesh(trimGeo, this.royalGold);
-      trimR.position.set(segW * 0.49, 0, 0);
-      seg.add(trimL, trimR);
-      if (i === 3) {
-        const botTrim = new THREE.Mesh(
-          this.regGeo(new THREE.BoxGeometry(segW + 0.02, 0.055, 0.06)),
-          this.royalGold,
-        );
-        botTrim.position.set(0, 0, 0.14);
-        seg.add(botTrim);
-      }
-      seg.rotation.x = 0.72 - i * 0.12;
-      seg.position.set(0, 1.06 - i * 0.17, 0.52 + i * 0.18);
-      g.add(seg);
-      scarfSegs.push(seg);
+    const capeTex = this.regTex(createRoyalCapeTexture());
+    const capeMat = this.regMat(
+      new THREE.MeshStandardMaterial({
+        map: capeTex,
+        roughness: 0.6,
+        metalness: 0.12,
+        side: THREE.DoubleSide,
+      }),
+    );
+    const capeGeo = this.regGeo(new THREE.PlaneGeometry(0.92, 1.18, 6, 10));
+    const cPos = capeGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < cPos.count; i++) {
+      const origX = cPos.getX(i); // -0.46..+0.46
+      const origY = cPos.getY(i); // +0.59 (top collar) .. -0.59 (bottom hem)
+      const v = (0.59 - origY) / 1.18; // 0 at collar -> 1 at flowing hem
+      const widthScale = 0.56 + v * 0.52;
+      const x = origX * widthScale;
+      // Drape smoothly out behind the jetpack (+Z) and arch slightly downward
+      const y = -v * 0.94 - Math.sin(v * Math.PI) * 0.05;
+      const z = 0.16 + v * 0.72 + Math.pow(v, 1.5) * 0.24 + Math.cos(origX * 4.2) * 0.04 * v;
+      cPos.setXYZ(i, x, y, z);
     }
+    capeGeo.computeVertexNormals();
+    const capeBasePos = new Float32Array(cPos.array);
+    const capeMesh = new THREE.Mesh(capeGeo, capeMat);
+    capeMesh.position.set(0, 0.64, 0.24);
+    capeMesh.castShadow = true;
+    upperBody.add(capeMesh);
 
     // =========================================================================
     // LIVE 3D WEAPON MORPHING SYSTEM (5 Distinct Sculpted Primary Weapons!)
     // =========================================================================
     const gunGroup = new THREE.Group();
-    gunGroup.position.set(0.6, 0.9, -0.46);
+    gunGroup.position.set(0.6, 0.34, -0.46);
 
     // 1) Blue Falcon — Sleek Royal-Tech Pulse Carbine
     const falconGroup = new THREE.Group();
@@ -1248,23 +1353,35 @@ export class SculptAssetRegistry {
     };
     gunGroup.add(falconGroup, shotgunGroup, ionGroup, gatlingGroup, homingGroup);
 
+    // Juicy Stylized 3D Crossed-Starburst Cartoon Muzzle Flash!
     const muzzle = new THREE.Group();
-    muzzle.position.set(0, 0.02, -1.12);
+    muzzle.position.set(0, 0.02, -1.08);
     const muzzleOuterMat = this.regMat(
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 }),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92 }),
     );
     const flashOuter = new THREE.Mesh(
-      this.regGeo(new THREE.ConeGeometry(0.28, 0.78, 6).rotateX(-Math.PI / 2)),
+      this.regGeo(new THREE.ConeGeometry(0.32, 0.92, 6).rotateX(-Math.PI / 2)),
       muzzleOuterMat,
     );
+    flashOuter.position.z = -0.35;
     const flashInner = new THREE.Mesh(
-      this.regGeo(new THREE.ConeGeometry(0.15, 0.5, 6).rotateX(-Math.PI / 2)),
+      this.regGeo(new THREE.ConeGeometry(0.18, 0.56, 6).rotateX(-Math.PI / 2)),
       this.flameGold,
     );
-    muzzle.add(flashOuter, flashInner);
+    flashInner.position.z = -0.2;
+    const starSpikeGeo = this.regGeo(new THREE.OctahedronGeometry(0.14, 0));
+    const starH = new THREE.Mesh(starSpikeGeo, this.flameGold);
+    starH.scale.set(3.2, 0.45, 0.55);
+    const starV = new THREE.Mesh(starSpikeGeo, this.flameGold);
+    starV.scale.set(0.45, 3.2, 0.55);
+    const starCore = new THREE.Mesh(
+      this.regGeo(new THREE.SphereGeometry(0.18, 8, 8)),
+      this.regMat(new THREE.MeshBasicMaterial({ color: 0xffffff })),
+    );
+    muzzle.add(flashOuter, flashInner, starH, starV, starCore);
     muzzle.visible = false;
     gunGroup.add(muzzle);
-    g.add(gunGroup);
+    upperBody.add(gunGroup);
 
     const haloMat = this.regMat(
       new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 }),
@@ -1285,9 +1402,15 @@ export class SculptAssetRegistry {
 
     return {
       group: g,
+      upperBody,
       leftLeg,
       rightLeg,
-      scarfSegs,
+      leftShin,
+      rightShin,
+      leftArm,
+      capeMesh,
+      capeGeo,
+      capeBasePos,
       thrusterFlames,
       overdriveWings,
       muzzle,
@@ -1322,36 +1445,39 @@ export class SculptAssetRegistry {
     const leftLeg = buildMiniLeg(-1);
     const rightLeg = buildMiniLeg(1);
 
-    const torso = new THREE.Mesh(this.sqTorsoGeo, this.titaniumWhite);
-    torso.position.set(0, 0.62, 0);
+    const upperBody = new THREE.Group();
+    upperBody.position.set(0, 0.34, 0);
+
+    const torso = new THREE.Mesh(this.sqTorsoGeo, this.cobaltArmor);
+    torso.position.set(0, 0.28, 0);
     const goldTrim = new THREE.Mesh(this.sqChestBadgeGeo, this.royalGold);
-    goldTrim.position.set(0, 0.65, -0.26);
+    goldTrim.position.set(0, 0.31, -0.26);
 
-    const miniPack = new THREE.Mesh(this.sqChestBadgeGeo, this.cobaltArmor);
+    const miniPack = new THREE.Mesh(this.sqChestBadgeGeo, this.royalBlue);
     miniPack.scale.set(1.25, 1.3, 1.8);
-    miniPack.position.set(0, 0.66, 0.25);
+    miniPack.position.set(0, 0.32, 0.25);
     const miniCore = new THREE.Mesh(this.sqEyeGeo, this.cyanVisor);
-    miniCore.position.set(0, 0.66, 0.34);
+    miniCore.position.set(0, 0.32, 0.34);
 
-    const head = new THREE.Mesh(this.sqHeadGeo, this.cobaltArmor);
-    head.position.set(0, 1.14, 0);
+    const head = new THREE.Mesh(this.sqHeadGeo, this.royalBlue);
+    head.position.set(0, 0.8, 0);
     const crest = new THREE.Mesh(this.sqCrestGeo, this.royalGold);
-    crest.position.set(0, 1.44, 0.03);
+    crest.position.set(0, 1.1, 0.03);
     const visor = new THREE.Mesh(this.sqVisorGeo, this.cyanVisor);
-    visor.position.set(0, 1.12, 0);
+    visor.position.set(0, 0.78, 0);
     const eyeL = new THREE.Mesh(this.sqEyeGeo, this.flameGold);
-    eyeL.position.set(-0.1, 1.13, -0.3);
+    eyeL.position.set(-0.1, 0.79, -0.3);
     const eyeR = new THREE.Mesh(this.sqEyeGeo, this.flameGold);
-    eyeR.position.set(0.1, 1.13, -0.3);
+    eyeR.position.set(0.1, 0.79, -0.3);
 
     const gun = new THREE.Mesh(this.sqGunGeo, this.gunmetalMatte);
-    gun.position.set(0.37, 0.64, -0.3);
+    gun.position.set(0.37, 0.3, -0.3);
     const gunTip = new THREE.Mesh(this.sqGunMuzzleGeo, this.cyanVisor);
-    gunTip.position.set(0.37, 0.64, -0.66);
+    gunTip.position.set(0.37, 0.3, -0.66);
 
     // Rank 2: Swept Royal Jet-Wings
     const rank2Fins = new THREE.Group();
-    rank2Fins.position.set(0, 0.84, 0.28);
+    rank2Fins.position.set(0, 0.5, 0.28);
     const wingR = new THREE.Mesh(this.sqWingGeo, this.royalGold);
     wingR.position.set(0.14, 0, 0);
     wingR.rotation.y = -0.25;
@@ -1365,29 +1491,27 @@ export class SculptAssetRegistry {
     // Rank 3: Left Heavy Gold Cannon + Royal Crown
     const rank3Barrel = new THREE.Group();
     const leftCannon = new THREE.Mesh(this.sqGunGeo, this.royalGold);
-    leftCannon.position.set(-0.37, 0.64, -0.3);
+    leftCannon.position.set(-0.37, 0.3, -0.3);
     const leftTip = new THREE.Mesh(this.sqGunMuzzleGeo, this.amberCore);
-    leftTip.position.set(-0.37, 0.64, -0.66);
+    leftTip.position.set(-0.37, 0.3, -0.66);
     const miniCrown = new THREE.Mesh(this.sqCrownGeo, this.royalGold);
-    miniCrown.position.set(0, 1.58, 0);
+    miniCrown.position.set(0, 1.24, 0);
     rank3Barrel.add(leftCannon, leftTip, miniCrown);
     rank3Barrel.visible = false;
 
     // Rank 4/5: Apex Floating Royal Halo + Twin Energy Shoulder Blades
     const rank4Halo = new THREE.Group();
     const haloRing = new THREE.Mesh(this.sqHaloGeo, this.cyanVisor);
-    haloRing.position.set(0, 1.38, 0.28);
+    haloRing.position.set(0, 1.04, 0.28);
     const bladeR = new THREE.Mesh(this.sqBladeGeo, this.amberCore);
-    bladeR.position.set(0.38, 0.92, 0.16);
+    bladeR.position.set(0.38, 0.58, 0.16);
     const bladeL = new THREE.Mesh(this.sqBladeGeo, this.amberCore);
     bladeL.scale.x = -1;
-    bladeL.position.set(-0.38, 0.92, 0.16);
+    bladeL.position.set(-0.38, 0.58, 0.16);
     rank4Halo.add(haloRing, bladeL, bladeR);
     rank4Halo.visible = false;
 
-    group.add(
-      leftLeg,
-      rightLeg,
+    upperBody.add(
       torso,
       goldTrim,
       miniPack,
@@ -1403,8 +1527,9 @@ export class SculptAssetRegistry {
       rank3Barrel,
       rank4Halo,
     );
+    group.add(leftLeg, rightLeg, upperBody);
 
-    return { group, leftLeg, rightLeg, goldTrim, rank2Fins, rank3Barrel, rank4Halo };
+    return { group, upperBody, leftLeg, rightLeg, goldTrim, rank2Fins, rank3Barrel, rank4Halo };
   }
 
   // =========================================================================
@@ -1427,68 +1552,93 @@ export class SculptAssetRegistry {
 
     switch (enemy.archetype as EnemyArchetype) {
       case 'swarmer': {
-        hpBarY = enemy.isElite ? 2.45 : 2.0;
+        hpBarY = enemy.isElite ? 2.45 : 2.05;
+        // Clash Royale Mini-PEKKA / Dark-Iron Horned Crimson Knight!
         const primary = enemy.isElite ? this.enemyEliteGold : this.enemyCrimson;
-        const trim = enemy.isElite ? this.royalGold : this.titaniumWhite;
+        const pauldronMat = enemy.isElite ? this.royalGold : this.enemyShieldDark;
 
         const carapace = new THREE.Mesh(this.swCarapaceGeo, primary);
-        carapace.position.set(0, 0.82, 0);
+        carapace.position.set(0, 0.84, 0);
         carapace.castShadow = true;
 
-        // Bright beveled chest armor bib & glowing reactor core
+        // Beveled bronze/gold chest bib & glowing orange furnace core
         const chestFrame = new THREE.Mesh(this.sqChestBadgeGeo, this.royalGold);
-        chestFrame.scale.set(1.45, 1.35, 0.9);
-        chestFrame.position.set(0, 0.84, 0.24);
+        chestFrame.scale.set(1.5, 1.4, 0.95);
+        chestFrame.position.set(0, 0.86, 0.24);
         const chestCore = new THREE.Mesh(this.sqChestBadgeGeo, this.enemyAmberEye);
-        chestCore.scale.set(0.95, 0.95, 1.15);
-        chestCore.position.set(0, 0.84, 0.27);
+        chestCore.scale.set(0.95, 0.95, 1.2);
+        chestCore.position.set(0, 0.86, 0.28);
 
-        // Armored Predator Helm with metallic brow crest & blazing visor
-        const head = new THREE.Mesh(this.swHeadGeo, this.enemyArmorSlate);
-        head.scale.set(1.06, 0.98, 1.06);
-        head.position.set(0, 1.3, 0.05);
+        // Chunky Dark-Iron Horned Battle Helm + Blazing Cyclops Visor
+        const head = new THREE.Mesh(this.swHeadGeo, this.enemyShieldDark);
+        head.scale.set(1.12, 1.04, 1.1);
+        head.position.set(0, 1.34, 0.04);
         const headCrest = new THREE.Mesh(this.sqCrestGeo, this.royalGold);
-        headCrest.position.set(0, 1.56, 0.02);
+        headCrest.position.set(0, 1.62, 0.02);
         const visor = new THREE.Mesh(this.sqVisorGeo, this.enemyAmberEye);
-        visor.scale.set(0.98, 1.0, 0.98);
+        visor.scale.set(1.04, 1.05, 1.04);
         visor.rotation.y = Math.PI;
-        visor.position.set(0, 1.3, 0.07);
+        visor.position.set(0, 1.34, 0.07);
 
         const hornL = new THREE.Mesh(this.swHornGeo, this.royalGold);
-        hornL.position.set(-0.27, 1.56, 0.06);
-        hornL.rotation.set(0.28, 0, 0.48);
+        hornL.position.set(-0.31, 1.6, 0.04);
+        hornL.rotation.set(0.24, 0, 0.56);
         const hornR = new THREE.Mesh(this.swHornGeo, this.royalGold);
-        hornR.position.set(0.27, 1.56, 0.06);
-        hornR.rotation.set(0.28, 0, -0.48);
+        hornR.position.set(0.31, 1.6, 0.04);
+        hornR.rotation.set(0.24, 0, -0.56);
 
-        // Swept angular shoulder pauldrons + glowing plasma blade
-        const shL = new THREE.Mesh(this.swShoulderGeo, trim);
-        shL.scale.set(1.15, 0.95, 1.15);
-        shL.position.set(-0.52, 1.02, 0);
-        const shR = new THREE.Mesh(this.swShoulderGeo, trim);
-        shR.scale.set(1.15, 0.95, 1.15);
-        shR.position.set(0.52, 1.02, 0);
+        // Articulated Left Arm (Spiked Dark-Iron Pauldron + Arm Blaster)
+        const leftArm = new THREE.Group();
+        leftArm.name = 'leftArm';
+        leftArm.position.set(-0.46, 1.02, 0);
+        const shL = new THREE.Mesh(this.swShoulderGeo, pauldronMat);
+        shL.scale.set(1.02, 0.84, 1.06);
+        const shLRim = new THREE.Mesh(this.sqHaloGeo, this.royalGold);
+        shLRim.scale.setScalar(0.52);
+        shLRim.rotation.x = Math.PI / 2;
+        shLRim.position.y = -0.06;
+        const shLSpike = new THREE.Mesh(this.swHornGeo, this.royalGold);
+        shLSpike.scale.setScalar(0.54);
+        shLSpike.position.set(-0.12, 0.19, 0);
+        shLSpike.rotation.z = 0.65;
         const claw = new THREE.Mesh(this.swClawGeo, this.enemyShieldDark);
-        claw.position.set(-0.52, 0.72, 0.32);
+        claw.position.set(0, -0.28, 0.26);
         const clawTip = new THREE.Mesh(this.sqEyeGeo, this.enemyAmberEye);
         clawTip.scale.setScalar(1.3);
-        clawTip.position.set(-0.52, 0.72, 0.66);
-        const blade = new THREE.Mesh(this.swBladeGeo, this.enemyAmberEye);
-        blade.scale.setScalar(1.32);
-        blade.position.set(0.52, 0.74, 0.28);
+        clawTip.position.set(0, -0.28, 0.6);
+        leftArm.add(shL, shLRim, shLSpike, claw, clawTip);
 
-        const leftLeg = new THREE.Mesh(this.swLegGeo, this.enemyArmorSlate);
-        leftLeg.position.set(-0.23, 0.28, 0);
+        // Articulated Right Arm (Spiked Pauldron + Glowing Battle Cleaver Blade!)
+        const rightArm = new THREE.Group();
+        rightArm.name = 'rightArm';
+        rightArm.position.set(0.46, 1.02, 0);
+        const shR = new THREE.Mesh(this.swShoulderGeo, pauldronMat);
+        shR.scale.set(1.02, 0.84, 1.06);
+        const shRRim = new THREE.Mesh(this.sqHaloGeo, this.royalGold);
+        shRRim.scale.setScalar(0.52);
+        shRRim.rotation.x = Math.PI / 2;
+        shRRim.position.y = -0.06;
+        const shRSpike = new THREE.Mesh(this.swHornGeo, this.royalGold);
+        shRSpike.scale.setScalar(0.54);
+        shRSpike.position.set(0.12, 0.19, 0);
+        shRSpike.rotation.z = -0.65;
+        const blade = new THREE.Mesh(this.swBladeGeo, this.enemyAmberEye);
+        blade.scale.setScalar(1.52);
+        blade.position.set(0.02, -0.24, 0.34);
+        rightArm.add(shR, shRRim, shRSpike, blade);
+
+        const leftLeg = new THREE.Mesh(this.swLegGeo, this.enemyShieldDark);
+        leftLeg.position.set(-0.23, 0.3, 0);
         leftLeg.name = 'leftLeg';
         const leftBoot = new THREE.Mesh(this.sqBootGeo, this.royalGold);
-        leftBoot.position.set(0, -0.18, 0.04);
+        leftBoot.position.set(0, -0.19, 0.04);
         leftLeg.add(leftBoot);
 
-        const rightLeg = new THREE.Mesh(this.swLegGeo, this.enemyArmorSlate);
-        rightLeg.position.set(0.23, 0.28, 0);
+        const rightLeg = new THREE.Mesh(this.swLegGeo, this.enemyShieldDark);
+        rightLeg.position.set(0.23, 0.3, 0);
         rightLeg.name = 'rightLeg';
         const rightBoot = new THREE.Mesh(this.sqBootGeo, this.royalGold);
-        rightBoot.position.set(0, -0.18, 0.04);
+        rightBoot.position.set(0, -0.19, 0.04);
         rightLeg.add(rightBoot);
 
         bodyGroup.add(
@@ -1500,11 +1650,8 @@ export class SculptAssetRegistry {
           visor,
           hornL,
           hornR,
-          shL,
-          shR,
-          claw,
-          clawTip,
-          blade,
+          leftArm,
+          rightArm,
           leftLeg,
           rightLeg,
         );
@@ -1527,8 +1674,10 @@ export class SculptAssetRegistry {
 
         const legL = new THREE.Mesh(this.shLegGeo, this.gunmetalMatte);
         legL.position.set(-0.28, 0.27, -0.05);
+        legL.name = 'leftLeg';
         const legR = new THREE.Mesh(this.shLegGeo, this.gunmetalMatte);
         legR.position.set(0.28, 0.27, -0.05);
+        legR.name = 'rightLeg';
 
         const pauldronL = new THREE.Mesh(this.swShoulderGeo, this.royalGold);
         pauldronL.scale.setScalar(1.38);
