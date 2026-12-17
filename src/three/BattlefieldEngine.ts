@@ -36,6 +36,18 @@ const _quat = new THREE.Quaternion();
 const _scale = new THREE.Vector3();
 const _euler = new THREE.Euler();
 const _color = new THREE.Color();
+const _projVec = new THREE.Vector3();
+
+interface FloatingPopSlot {
+  el: HTMLDivElement;
+  active: boolean;
+  wx: number;
+  wy: number;
+  wz: number;
+  life: number;
+  maxLife: number;
+  scaleBase: number;
+}
 
 interface ParticleSlot {
   active: boolean;
@@ -99,6 +111,7 @@ const MAX_PARTICLES = 260;
 const MAX_PUFFS = 110;
 const MAX_SHOCKWAVES = 20;
 const MAX_AMBIENT_MOTES = 72;
+const MAX_FLOAT_POPS = 14;
 const ROAD_SEGMENTS = 50;
 const ROAD_Z_NEAR = 16;
 const ROAD_Z_FAR = -138;
@@ -135,41 +148,67 @@ function createContactShadowTexture(): THREE.CanvasTexture {
 function createMeBadgeTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 160;
-  c.height = 96;
+  c.height = 112;
   const ctx = c.getContext('2d')!;
-  ctx.clearRect(0, 0, 160, 96);
+  ctx.clearRect(0, 0, 160, 112);
 
-  const grad = ctx.createLinearGradient(0, 10, 0, 66);
-  grad.addColorStop(0, '#fef08a');
-  grad.addColorStop(0.5, '#facc15');
-  grad.addColorStop(1, '#f59e0b');
-  ctx.fillStyle = grad;
+  // Soft radiant halo behind the royal crown
+  const halo = ctx.createRadialGradient(80, 44, 8, 80, 44, 56);
+  halo.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+  halo.addColorStop(1, 'rgba(254, 240, 138, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, 160, 112);
+
+  // Sleek Clash Royale 3-Point Golden Crown
+  const crownGrad = ctx.createLinearGradient(0, 12, 0, 66);
+  crownGrad.addColorStop(0, '#fef9c3');
+  crownGrad.addColorStop(0.45, '#facc15');
+  crownGrad.addColorStop(1, '#d97706');
+  ctx.fillStyle = crownGrad;
   ctx.strokeStyle = '#07122b';
   ctx.lineWidth = 7;
+  ctx.lineJoin = 'round';
   ctx.beginPath();
-  ctx.roundRect(20, 10, 120, 54, 14);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = 'rgba(255,255,255,0.5)';
-  ctx.beginPath();
-  ctx.roundRect(30, 15, 100, 12, 6);
-  ctx.fill();
-
-  ctx.fillStyle = '#f59e0b';
-  ctx.beginPath();
-  ctx.moveTo(68, 62);
-  ctx.lineTo(92, 62);
-  ctx.lineTo(80, 84);
+  ctx.moveTo(32, 62);
+  ctx.lineTo(24, 22);
+  ctx.lineTo(54, 42);
+  ctx.lineTo(80, 10);
+  ctx.lineTo(106, 42);
+  ctx.lineTo(136, 22);
+  ctx.lineTo(128, 62);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = '#07122b';
-  ctx.font = '900 34px "Chakra Petch", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('ME', 80, 39);
+  // Royal crown base band
+  ctx.fillStyle = '#b45309';
+  ctx.beginPath();
+  ctx.roundRect(30, 56, 100, 14, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // Glossy center sapphire jewel
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.arc(80, 46, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
+  ctx.fillStyle = '#e0f2fe';
+  ctx.beginPath();
+  ctx.arc(77, 43, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp golden downward pointer chevron
+  ctx.fillStyle = '#facc15';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(62, 76);
+  ctx.lineTo(98, 76);
+  ctx.lineTo(80, 102);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -266,6 +305,13 @@ export class BattlefieldEngine {
   private puffCursor = 0;
   private shockwaves: ShockwaveSlot[] = [];
 
+  // Zero-GC World-Space Projected 3D Floating Combat Popups
+  private popLayer: HTMLDivElement;
+  private floatPops: FloatingPopSlot[] = [];
+  private floatPopCursor = 0;
+  private viewW = 1;
+  private viewH = 1;
+
   // Shared Geometries & Materials
   private sharedGeos: THREE.BufferGeometry[] = [];
   private sharedMats: THREE.Material[] = [];
@@ -306,11 +352,39 @@ export class BattlefieldEngine {
 
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
+    this.viewW = w;
+    this.viewH = h;
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.style.display = 'block';
     container.appendChild(this.renderer.domElement);
+
+    // Pre-allocated DOM pool for zero-GC world-space projected floating combat popups
+    this.popLayer = document.createElement('div');
+    this.popLayer.style.position = 'absolute';
+    this.popLayer.style.inset = '0';
+    this.popLayer.style.pointerEvents = 'none';
+    this.popLayer.style.overflow = 'hidden';
+    this.popLayer.style.zIndex = '4';
+    for (let i = 0; i < MAX_FLOAT_POPS; i++) {
+      const el = document.createElement('div');
+      el.className = 'combat-float-pop';
+      el.style.opacity = '0';
+      el.style.transform = 'translate3d(-9999px, -9999px, 0)';
+      this.popLayer.appendChild(el);
+      this.floatPops.push({
+        el,
+        active: false,
+        wx: 0,
+        wy: 0,
+        wz: 0,
+        life: 0,
+        maxLife: 0.72,
+        scaleBase: 1,
+      });
+    }
+    container.appendChild(this.popLayer);
 
     this.maxAniso = this.renderer.capabilities.getMaxAnisotropy();
 
@@ -610,6 +684,8 @@ export class BattlefieldEngine {
     if (this.disposed) return;
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
+    this.viewW = w;
+    this.viewH = h;
     const aspect = w / h;
     this.camera.aspect = aspect;
     this.camera.fov = aspect < 0.72 ? 68 : aspect < 1.0 ? 58 : 46;
@@ -875,29 +951,29 @@ export class BattlefieldEngine {
         gate.kind === 'pierce' ||
         gate.kind === 'bounce');
 
-    let bgTop = '#0c4a6e';
-    let bgBot = '#0369a1';
+    let bgTop = '#0e5d94';
+    let bgBot = '#073463';
     let border = '#38bdf8';
     let accentHex = 0x38bdf8;
 
     if (isCorrupted) {
-      bgTop = '#451a03';
-      bgBot = '#7c2d12';
+      bgTop = '#7c2d12';
+      bgBot = '#431407';
       border = '#facc15';
       accentHex = 0xf59e0b;
     } else if (isWeapon) {
-      bgTop = '#78350f';
-      bgBot = '#b45309';
-      border = '#fbbf24';
+      bgTop = '#b45309';
+      bgBot = '#78350f';
+      border = '#fde047';
       accentHex = 0xfbbf24;
     } else if (!isPositive) {
-      bgTop = '#7f1d1d';
-      bgBot = '#b91c1c';
-      border = '#f87171';
+      bgTop = '#b91c1c';
+      bgBot = '#69121a';
+      border = '#fb7185';
       accentHex = 0xef4444;
     } else if (isEmerald) {
-      bgTop = '#064e3b';
-      bgBot = '#047857';
+      bgTop = '#059669';
+      bgBot = '#064e3b';
       border = '#34d399';
       accentHex = 0x10b981;
     }
@@ -905,48 +981,120 @@ export class BattlefieldEngine {
     vis.pillarMat.color.setHex(accentHex);
     vis.pillarMat.emissive.setHex(accentHex);
 
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, bgTop + 'f2');
-    grad.addColorStop(1, bgBot + 'e0');
+    // Rich Clash Royale Battle Card body with beveled shield framing
+    const grad = ctx.createLinearGradient(0, 12, 0, h - 12);
+    grad.addColorStop(0, bgTop + 'f5');
+    grad.addColorStop(0.55, bgBot + 'eb');
+    grad.addColorStop(1, '#07142b' + 'ee');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.roundRect(14, 14, w - 28, h - 28, 28);
+    ctx.roundRect(14, 14, w - 28, h - 28, 30);
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    // Subtle radial energy crest behind numeral
+    const radial = ctx.createRadialGradient(w / 2, 162, 14, w / 2, 162, 165);
+    radial.addColorStop(0, border + '55');
+    radial.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = radial;
     ctx.beginPath();
-    ctx.roundRect(30, 24, w - 60, 42, 16);
+    ctx.roundRect(22, 22, w - 44, h - 44, 24);
     ctx.fill();
 
-    ctx.strokeStyle = isCorrupted ? 'rgba(250, 204, 21, 0.2)' : 'rgba(255,255,255,0.11)';
-    ctx.lineWidth = isCorrupted ? 8 : 4;
-    for (let x = -h; x < w + h; x += 52) {
+    // Subtle Clash Royale emblem watermark behind center numeral
+    ctx.save();
+    ctx.translate(w / 2, 162);
+    ctx.fillStyle = 'rgba(255,255,255,0.09)';
+    if (isWeapon || gate.kind === 'squad') {
+      // Royal shield crest watermark
       ctx.beginPath();
-      ctx.moveTo(x, 14);
-      ctx.lineTo(x + 80, h - 14);
+      ctx.moveTo(0, -68);
+      ctx.lineTo(54, -46);
+      ctx.lineTo(44, 24);
+      ctx.lineTo(0, 68);
+      ctx.lineTo(-44, 24);
+      ctx.lineTo(-54, -46);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Radiant energy star watermark
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4;
+        const r = i % 2 === 0 ? 74 : 34;
+        if (i === 0) ctx.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
+        else ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Glossy arched Clash Royale top sky-highlight bar
+    const gloss = ctx.createLinearGradient(0, 22, 0, 82);
+    gloss.addColorStop(0, 'rgba(255,255,255,0.34)');
+    gloss.addColorStop(1, 'rgba(255,255,255,0.03)');
+    ctx.fillStyle = gloss;
+    ctx.beginPath();
+    ctx.roundRect(28, 24, w - 56, 56, 20);
+    ctx.fill();
+
+    // Diagonal tactical stripes (subtle on normal, bold hazard on corrupted)
+    ctx.strokeStyle = isCorrupted ? 'rgba(250, 204, 21, 0.22)' : 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = isCorrupted ? 8 : 4;
+    for (let x = -h; x < w + h; x += 54) {
+      ctx.beginPath();
+      ctx.moveTo(x, 16);
+      ctx.lineTo(x + 76, h - 16);
       ctx.stroke();
     }
 
+    // Thick cartoon ink outer outline + metallic gold/faction bevel rim
     ctx.strokeStyle = '#07122b';
-    ctx.lineWidth = 10;
+    ctx.lineWidth = 14;
     ctx.beginPath();
-    ctx.roundRect(14, 14, w - 28, h - 28, 28);
+    ctx.roundRect(14, 14, w - 28, h - 28, 30);
     ctx.stroke();
 
     ctx.strokeStyle = border;
-    ctx.lineWidth = 10;
+    ctx.lineWidth = 8;
     ctx.beginPath();
-    ctx.roundRect(16, 16, w - 32, h - 32, 20);
+    ctx.roundRect(18, 18, w - 36, h - 36, 24);
     ctx.stroke();
 
-    // Category label at top
-    ctx.fillStyle = isCorrupted ? '#fde047' : '#e0f2fe';
-    ctx.font = '700 38px "Noto Sans SC", "Chakra Petch", sans-serif';
+    // 4 Corner Rivets for tactile Supercell battle-card craft
+    const rivets: [number, number][] = [
+      [38, 38],
+      [w - 38, 38],
+      [38, h - 38],
+      [w - 38, h - 38],
+    ];
+    for (const [rx, ry] of rivets) {
+      ctx.fillStyle = '#07122b';
+      ctx.beginPath();
+      ctx.arc(rx, ry, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.arc(rx - 1, ry - 1, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Category header ribbon pill
+    ctx.fillStyle = 'rgba(7, 18, 43, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect(w / 2 - 122, 34, 244, 48, 14);
+    ctx.fill();
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = isCorrupted ? '#fde047' : '#f0f9ff';
+    ctx.font = '900 32px "Noto Sans SC", "Chakra Petch", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(dict.gateLabels[gate.kind], w / 2, 66);
+    ctx.fillText(dict.gateLabels[gate.kind], w / 2, 59);
 
-    // Giant crisp center value
+    // Giant crisp center value with 3D extruded cartoon shadow
     let mainText = '';
     if (isWeapon && gate.weaponId) {
       mainText = dict.weapons[gate.weaponId].name;
@@ -960,47 +1108,70 @@ export class BattlefieldEngine {
 
     ctx.font = isWeapon
       ? '900 58px "Noto Sans SC", "Chakra Petch", sans-serif'
-      : '900 106px "Chakra Petch", "JetBrains Mono", sans-serif';
+      : '900 108px "Chakra Petch", "JetBrains Mono", sans-serif';
+    ctx.lineJoin = 'round';
+    // Extruded shadow layer
+    ctx.lineWidth = 16;
+    ctx.strokeStyle = '#07122b';
+    ctx.strokeText(mainText, w / 2, 170);
+    ctx.fillStyle = '#07122b';
+    ctx.fillText(mainText, w / 2, 170);
+    // Bright crisp foreground numeral
     ctx.lineWidth = 12;
-    ctx.strokeStyle = 'rgba(7, 17, 34, 0.88)';
+    ctx.strokeStyle = '#07122b';
     ctx.strokeText(mainText, w / 2, 162);
-    ctx.fillStyle = '#ffffff';
+    const numGrad = ctx.createLinearGradient(0, 114, 0, 206);
+    numGrad.addColorStop(0, '#ffffff');
+    numGrad.addColorStop(1, isWeapon ? '#fef08a' : '#e0f2fe');
+    ctx.fillStyle = numGrad;
     ctx.fillText(mainText, w / 2, 162);
 
+    // Flanking directional chevrons
     ctx.fillStyle = border;
-    ctx.globalAlpha = 0.85;
+    ctx.globalAlpha = 0.9;
     ctx.beginPath();
-    ctx.moveTo(42, 160);
-    ctx.lineTo(64, 138);
-    ctx.lineTo(64, 182);
+    ctx.moveTo(42, 162);
+    ctx.lineTo(66, 140);
+    ctx.lineTo(66, 184);
     ctx.closePath();
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(w - 42, 160);
-    ctx.lineTo(w - 64, 138);
-    ctx.lineTo(w - 64, 182);
+    ctx.moveTo(w - 42, 162);
+    ctx.lineTo(w - 66, 140);
+    ctx.lineTo(w - 66, 184);
     ctx.closePath();
     ctx.fill();
     ctx.globalAlpha = 1;
 
-    // 8-segment charge bar
+    // Glossy 8-segment golden charge bar inside dark recessed trough
     const segs = 8;
-    const barW = 260;
+    const barW = 280;
     const startX = (w - barW) / 2;
-    const segW = barW / segs - 6;
+    ctx.fillStyle = 'rgba(7, 18, 43, 0.85)';
+    ctx.beginPath();
+    ctx.roundRect(startX - 8, 252, barW + 16, 30, 10);
+    ctx.fill();
+    const segW = barW / segs - 5;
     for (let i = 0; i < segs; i++) {
-      ctx.fillStyle = i < progBucket ? '#facc15' : 'rgba(15, 23, 42, 0.6)';
-      ctx.fillRect(startX + i * (segW + 6), 260, segW, 18);
+      const lit = i < progBucket;
+      ctx.fillStyle = lit ? '#facc15' : 'rgba(30, 58, 110, 0.65)';
+      ctx.beginPath();
+      ctx.roundRect(startX + i * (segW + 5), 258, segW, 18, 5);
+      ctx.fill();
+      if (lit) {
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.fillRect(startX + i * (segW + 5) + 2, 260, segW - 4, 5);
+      }
     }
 
     if (isCorrupted) {
-      ctx.fillStyle = '#fca5a5';
+      ctx.fillStyle = '#fde047';
       ctx.font = '900 24px "Noto Sans SC", "Chakra Petch", sans-serif';
-      ctx.fillText(`⚠ ${dict.corruptedGateTag}`, w / 2, 238);
+      ctx.fillText(`⚠ ${dict.corruptedGateTag}`, w / 2, 234);
     } else if (!isPositive) {
       ctx.fillStyle = '#fef08a';
-      ctx.font = '800 22px "Noto Sans SC", "Chakra Petch", sans-serif';
-      ctx.fillText(this.language === 'zh' ? '射击逆转' : 'SHOOT TO FLIP', w / 2, 238);
+      ctx.font = '900 23px "Noto Sans SC", "Chakra Petch", sans-serif';
+      ctx.fillText(this.language === 'zh' ? '射击逆转' : 'SHOOT TO FLIP', w / 2, 234);
     }
 
     vis.screenTex.needsUpdate = true;
@@ -1130,6 +1301,27 @@ export class BattlefieldEngine {
     slot.mesh.visible = true;
   }
 
+  private spawnFloatingPop(
+    wx: number,
+    wy: number,
+    wz: number,
+    text: string,
+    color: string,
+    scaleBase = 1.0,
+  ): void {
+    const slot = this.floatPops[this.floatPopCursor];
+    this.floatPopCursor = (this.floatPopCursor + 1) % MAX_FLOAT_POPS;
+    slot.active = true;
+    slot.wx = wx + (Math.random() - 0.5) * 0.45;
+    slot.wy = wy;
+    slot.wz = wz;
+    slot.maxLife = 0.78;
+    slot.life = slot.maxLife;
+    slot.scaleBase = scaleBase;
+    slot.el.textContent = text;
+    slot.el.style.color = color;
+  }
+
   private applyBiomeTheme(biomeId: BiomeId, force = false): void {
     if (!force && this.currentBiome === biomeId) return;
     this.currentBiome = biomeId;
@@ -1205,28 +1397,51 @@ export class BattlefieldEngine {
           break;
         case 'gate_flip':
           this.spawnParticles(wx, wy + 1.8, ev.z, 18, 0x38bdf8, 10);
+          this.spawnParticles(wx, wy + 1.9, ev.z, 10, 0xfef08a, 11);
           this.spawnPuffs(wx, wy + 1.5, ev.z, 6, 0xe0f2fe, 3.2, 1.35, 3.0, 2.2, 0.52);
           this.spawnShockwave(wx, ev.z, 0x38bdf8, 4.8, wy);
+          this.spawnFloatingPop(wx, wy + 2.5, ev.z, this.language === 'zh' ? '逆转!' : 'FLIP!', '#38bdf8', 1.24);
           break;
         case 'gate_pass':
           this.spawnParticles(wx, wy + 1.2, ev.z, 14, (ev.value ?? 1) > 0 ? 0x34d399 : 0xef4444, 8);
           this.spawnPuffs(wx, wy + 1.0, ev.z, 5, (ev.value ?? 1) > 0 ? 0xd1fae5 : 0xfecaca, 2.8, 1.1, 4.5, 2.0, 0.45);
           this.spawnShockwave(wx, ev.z, (ev.value ?? 1) > 0 ? 0x34d399 : 0xef4444, 3.6, wy);
+          if (ev.label) {
+            this.spawnFloatingPop(
+              wx,
+              wy + 2.3,
+              ev.z,
+              ev.label,
+              (ev.value ?? 1) > 0 ? '#6ee7b7' : '#fda4af',
+              1.18,
+            );
+          }
           break;
         case 'enemy_hit':
-          this.spawnParticles(wx, wy + 0.9, ev.z, 4, 0xfbbf24, 6);
+          this.spawnParticles(wx, wy + 0.9, ev.z, 5, 0xfef08a, 6.5);
           break;
         case 'enemy_kill':
-          this.spawnParticles(wx, wy + 0.9, ev.z, ev.heavy ? 22 : 12, ev.heavy ? 0xf59e0b : 0xf97316, 10);
+          this.spawnParticles(wx, wy + 0.9, ev.z, ev.heavy ? 24 : 13, ev.heavy ? 0xf59e0b : 0xf97316, 10.5);
+          this.spawnParticles(wx, wy + 1.1, ev.z, ev.heavy ? 10 : 5, 0xfef08a, 9.5);
           this.spawnPuffs(wx, wy + 0.85, ev.z, ev.heavy ? 8 : 4, 0xfef3c7, 3.6, ev.heavy ? 1.55 : 1.15, 3.8, 2.5, 0.56);
           this.spawnPuffs(wx, wy + 0.65, ev.z, ev.heavy ? 5 : 2, 0xfdba74, 2.2, ev.heavy ? 1.25 : 0.95, 3.0, 1.8, 0.42);
           if (ev.heavy) this.spawnShockwave(wx, ev.z, 0xf59e0b, 3.8, wy);
+          this.spawnFloatingPop(
+            wx,
+            wy + 1.75,
+            ev.z,
+            ev.heavy ? (this.language === 'zh' ? '重破!' : 'CRUSH!') : '+100',
+            ev.heavy ? '#fde047' : '#fff7ed',
+            ev.heavy ? 1.18 : 0.92,
+          );
           break;
         case 'barrel_explode':
-          this.spawnParticles(wx, wy + 1.0, ev.z, 30, 0xf97316, 14);
+          this.spawnParticles(wx, wy + 1.0, ev.z, 32, 0xf97316, 14);
+          this.spawnParticles(wx, wy + 1.2, ev.z, 14, 0xfef08a, 13);
           this.spawnPuffs(wx, wy + 1.1, ev.z, 10, 0xfef08a, 5.2, 1.85, 2.5, 3.2, 0.62);
           this.spawnPuffs(wx, wy + 0.9, ev.z, 7, 0xfb923c, 3.8, 1.6, 2.0, 2.4, 0.52);
           this.spawnShockwave(wx, ev.z, 0xf97316, 6.2, wy);
+          this.spawnFloatingPop(wx, wy + 2.2, ev.z, this.language === 'zh' ? '爆破!' : 'BOOM!', '#fdba74', 1.32);
           break;
         case 'mortar_blast':
           this.spawnParticles(wx, wy + 0.5, ev.z, 18, 0xf97316, 11);
@@ -1240,12 +1455,21 @@ export class BattlefieldEngine {
           this.spawnShockwave(wx, ev.z, 0xfacc15, 6.8, wy);
           break;
         case 'boss_crit':
-          this.spawnParticles(wx, wy + 3.2, ev.z + 1.2, 6, 0xfacc15, 8);
+          this.spawnParticles(wx, wy + 3.2, ev.z + 1.2, 8, 0xfacc15, 9);
+          this.spawnFloatingPop(wx, wy + 3.6, ev.z + 1.2, this.language === 'zh' ? '暴击!' : 'CRIT!', '#fde047', 1.16);
           break;
         case 'boss_kill':
-          this.spawnParticles(wx, wy + 3.0, ev.z, 44, 0xfacc15, 16);
+          this.spawnParticles(wx, wy + 3.0, ev.z, 48, 0xfacc15, 16);
           this.spawnPuffs(wx, wy + 2.6, ev.z, 14, 0xfef08a, 6.8, 2.4, 2.0, 3.6, 0.75);
           this.spawnShockwave(wx, ev.z, 0xfacc15, 9.5, wy);
+          this.spawnFloatingPop(
+            wx,
+            wy + 3.4,
+            ev.z,
+            this.language === 'zh' ? 'BOSS 击破!' : 'BOSS DOWN!',
+            '#fef08a',
+            1.42,
+          );
           break;
         case 'support_strike':
         case 'airraid_strike': {
@@ -1273,6 +1497,16 @@ export class BattlefieldEngine {
         case 'field_clear':
           this.spawnPuffs(wx, wy + 0.9, ev.z, 6, 0xfef08a, 3.8, 1.3, 3.5, 2.2, 0.48);
           this.spawnShockwave(wx, ev.z, 0xfacc15, 4.6, wy);
+          if (ev.type === 'overdrive') {
+            this.spawnFloatingPop(
+              wx,
+              wy + 2.4,
+              ev.z,
+              this.language === 'zh' ? '超频火力!' : 'OVERDRIVE!',
+              '#fde047',
+              1.25,
+            );
+          }
           break;
       }
     }
@@ -1283,11 +1517,11 @@ export class BattlefieldEngine {
     this.consumeEvents(sim.events, sim.distance, sim.biome);
 
     // Scroll curving road, curbs & terraced skirts TOWARD camera (+Z) at 1:1 physical distance lock!
-    // Road spans 154m: road repeat=11 (14.0m/tile), curb repeat=24 (6.417m/tile), terrain repeat=14 (11.0m/tile)
+    // Road spans 154m: road repeat=11 (14.0m/tile), curb repeat=24 (6.417m/tile), terrain repeat=8 (19.25m/tile)
     this.updateCurvedWorldGeometry(sim.distance, sim.biome);
     this.roadTex.offset.y = -((sim.distance / 14.0) % 1);
     this.railTex.offset.y = -((sim.distance / 6.4167) % 1);
-    this.terrainTex.offset.y = -((sim.distance / 11.0) % 1);
+    this.terrainTex.offset.y = -((sim.distance / 19.25) % 1);
 
     // Scroll biome-specific 3D roadside landmarks TOWARD camera (-126 -> +16) at 1:1 lock with terrain!
     const activeSlots = this.biomeScenery[sim.biome] ?? [];
@@ -1379,14 +1613,30 @@ export class BattlefieldEngine {
       this.lastFootstepHalf = stepHalf;
       const bootSide = stepHalf % 2 === 0 ? -0.27 : 0.27;
       const dustColor =
-        sim.biome === 'meadow'
-          ? 0xfef3c7
-          : sim.biome === 'village'
-            ? 0xfbcfe8
-            : sim.biome === 'mountain'
-              ? 0xe2e8f0
-              : 0xbae6fd;
-      this.spawnPuffs(sim.playerX + bootSide, 0.14, PLAYER_Z + 0.34, 2, dustColor, 1.35, 0.68, 9.8, 1.35, 0.38);
+        sim.overdriveTimer > 0
+          ? 0xfde047
+          : sim.biome === 'meadow'
+            ? 0xfef3c7
+            : sim.biome === 'village'
+              ? 0xfbcfe8
+              : sim.biome === 'mountain'
+                ? 0xe2e8f0
+                : 0xbae6fd;
+      this.spawnPuffs(
+        sim.playerX + bootSide,
+        0.14,
+        PLAYER_Z + 0.34,
+        sim.overdriveTimer > 0 ? 3 : 2,
+        dustColor,
+        1.45,
+        sim.overdriveTimer > 0 ? 0.82 : 0.68,
+        9.8,
+        1.45,
+        0.38,
+      );
+      if (sim.overdriveTimer > 0) {
+        this.spawnParticles(sim.playerX + bootSide, 0.28, PLAYER_Z + 0.36, 2, 0xfef08a, 5.5);
+      }
     }
 
     const flamePulse = 0.84 + Math.sin(sim.time * 34) * 0.22 + (sim.overdriveTimer > 0 ? 0.42 : 0);
@@ -1509,26 +1759,33 @@ export class BattlefieldEngine {
         this.enemyVisuals.set(e.id, mesh);
       }
       const ers = sampleRoadTransform(e.z, sim.distance, sim.biome);
-      mesh.position.set(
-        ers.offsetX + e.x,
-        ers.offsetY + (e.dead ? Math.max(0, e.koTimer * 2.2) : 0),
-        e.z,
-      );
-      mesh.rotation.y = ers.yaw;
       if (e.dead) {
-        mesh.rotation.x = -(1 - e.koTimer / 0.34) * 1.4;
-        mesh.scale.setScalar(Math.max(0.05, e.koTimer / 0.34));
+        const frac = Math.max(0, e.koTimer / 0.34);
+        const elapsed = 1 - frac;
+        const koHop = Math.sin(elapsed * Math.PI) * 1.45;
+        mesh.position.set(ers.offsetX + e.x, ers.offsetY + koHop, e.z - elapsed * 0.85);
+        mesh.rotation.y = ers.yaw + elapsed * 5.4;
+        mesh.rotation.x = -elapsed * 1.65;
+        mesh.scale.setScalar(Math.max(0.08, frac * 1.15));
       } else if (e.hitFlash > 0) {
         // Juicy Clash Royale cartoon squash-and-stretch knock flinch!
-        mesh.rotation.x = -0.18;
-        mesh.scale.set(1.18, 0.84, 1.18);
+        mesh.position.set(ers.offsetX + e.x, ers.offsetY, e.z);
+        mesh.rotation.y = ers.yaw;
+        mesh.rotation.x = -0.22;
+        mesh.scale.set(1.22, 0.82, 1.22);
       } else {
+        mesh.position.set(ers.offsetX + e.x, ers.offsetY, e.z);
+        mesh.rotation.y = ers.yaw;
         mesh.rotation.x = 0;
         mesh.scale.set(1, 1, 1);
       }
 
       const body = mesh.getObjectByName('body');
       if (body) {
+        const hitFlashMesh = body.getObjectByName('hitFlash');
+        if (hitFlashMesh) {
+          hitFlashMesh.visible = !e.dead && e.hitFlash > 0;
+        }
         const spin = body.getObjectByName('spin');
         if (spin) spin.rotation.y = sim.time * 4.2;
         const spin2 = body.getObjectByName('spin2');
@@ -1818,9 +2075,9 @@ export class BattlefieldEngine {
       const isIon = p.weaponId === 'ion_beam';
       const isHoming = p.weaponId === 'homing_pod';
       _scale.set(
-        isIon ? 1.6 : isHoming ? 1.35 : 1.12,
-        isIon ? 1.5 : isHoming ? 1.35 : 1.12,
-        isIon ? 2.95 : isHoming ? 1.85 : 1.58,
+        isIon ? 1.95 : isHoming ? 1.65 : 1.44,
+        isIon ? 1.85 : isHoming ? 1.65 : 1.44,
+        isIon ? 3.45 : isHoming ? 2.25 : 1.94,
       );
       _mat4.compose(_pos, _quat, _scale);
       this.projInstanced.setMatrixAt(i, _mat4);
@@ -1931,6 +2188,34 @@ export class BattlefieldEngine {
 
     if (this.onCameraParallax) {
       this.onCameraParallax((this.camera.position.x + aheadRoad.offsetX * 0.35) / 5.2);
+    }
+
+    // Project & animate pooled 3D world-space floating combat popups (zero GC, zero React overhead!)
+    this.camera.updateMatrixWorld();
+    for (let i = 0; i < MAX_FLOAT_POPS; i++) {
+      const slot = this.floatPops[i];
+      if (!slot.active) continue;
+      slot.life -= dt;
+      if (slot.life <= 0) {
+        slot.active = false;
+        slot.el.style.opacity = '0';
+        slot.el.style.transform = 'translate3d(-9999px, -9999px, 0)';
+        continue;
+      }
+      slot.wy += dt * 1.95;
+      _projVec.set(slot.wx, slot.wy, slot.wz).project(this.camera);
+      if (_projVec.z < -1 || _projVec.z > 1) {
+        slot.el.style.opacity = '0';
+        continue;
+      }
+      const px = (_projVec.x * 0.5 + 0.5) * this.viewW;
+      const py = (-_projVec.y * 0.5 + 0.5) * this.viewH;
+      const t = 1 - slot.life / slot.maxLife;
+      const popScale =
+        slot.scaleBase * (t < 0.18 ? 0.55 + (t / 0.18) * 0.68 : 1.23 - ((t - 0.18) / 0.82) * 0.28);
+      const alpha = t > 0.65 ? Math.max(0, (1 - t) / 0.35) : 1;
+      slot.el.style.opacity = alpha.toFixed(2);
+      slot.el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%) scale(${popScale.toFixed(2)})`;
     }
   }
 
@@ -2047,6 +2332,9 @@ export class BattlefieldEngine {
     for (const sw of this.shockwaves) (sw.mesh.material as THREE.Material).dispose();
 
     this.renderer.dispose();
+    if (this.popLayer.parentNode === this.container) {
+      this.container.removeChild(this.popLayer);
+    }
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
     }

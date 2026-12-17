@@ -249,6 +249,10 @@ export class SculptAssetRegistry {
   public readonly plasmaOrange: THREE.MeshStandardMaterial;
   public readonly plasmaViolet: THREE.MeshStandardMaterial;
   public readonly shadowMat: THREE.MeshBasicMaterial;
+  public readonly cartoonOutlineMat: THREE.MeshBasicMaterial;
+  public readonly hitFlashMat: THREE.MeshBasicMaterial;
+  public readonly royalMarble: THREE.MeshPhysicalMaterial;
+  public readonly royalStoneDark: THREE.MeshStandardMaterial;
 
   // Shared Enemy Materials
   public readonly enemyCrimson: THREE.MeshPhysicalMaterial;
@@ -350,6 +354,9 @@ export class SculptAssetRegistry {
   private gateCapGeo: THREE.BufferGeometry;
   private gateEmitterGeo: THREE.BufferGeometry;
   private gateCrownGeo: THREE.BufferGeometry;
+  private gateCrownPointGeo: THREE.BufferGeometry;
+  private gateGemGeo: THREE.BufferGeometry;
+  private hitFlashGeo: THREE.BufferGeometry;
   private gateTopBarCache = new Map<number, { bar: THREE.BufferGeometry; glow: THREE.BufferGeometry }>();
 
   constructor(shadowTex: THREE.Texture) {
@@ -487,6 +494,39 @@ export class SculptAssetRegistry {
         map: shadowTex,
         transparent: true,
         depthWrite: false,
+      }),
+    );
+    // Crisp Supercell / Clash Royale dark-navy stylized cartoon outline shell (zero extra geometry!)
+    this.cartoonOutlineMat = this.regMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x0b1630,
+        side: THREE.BackSide,
+      }),
+    );
+    this.hitFlashMat = this.regMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xfffbeb,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      }),
+    );
+    this.royalMarble = this.regMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf1ebe0,
+        roughness: 0.42,
+        metalness: 0.08,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.28,
+      }),
+    );
+    this.royalStoneDark = this.regMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x3b4d6b,
+        roughness: 0.62,
+        metalness: 0.24,
+        bumpMap: this.brushedBump,
+        bumpScale: 0.015,
       }),
     );
 
@@ -829,12 +869,22 @@ export class SculptAssetRegistry {
     this.starCrystalGeo = this.regGeo(new THREE.OctahedronGeometry(0.56, 0));
     this.starRingGeo = this.regGeo(new THREE.TorusGeometry(0.84, 0.055, 8, 22));
 
-    // Pre-cached Gate Portal Arch Geometries
-    this.gateBaseGeo = this.regGeo(makeExtruded(makeRoundedRectShape(0.56, 0.36, 0.08), 0.64, 0.04, 0.04, 1));
-    this.gateStanchionGeo = this.regGeo(makeExtruded(makeRoundedRectShape(0.32, 3.24, 0.06), 0.44, 0.04, 0.04, 1));
-    this.gateCapGeo = this.regGeo(makeExtruded(makeHexShape(0.3, 0.25), 0.5, 0.04, 0.04, 1));
-    this.gateEmitterGeo = this.regGeo(new THREE.CylinderGeometry(0.068, 0.068, 2.94, 8));
-    this.gateCrownGeo = this.regGeo(makeExtruded(makeHexShape(0.45, 0.28), 0.38, 0.04, 0.04, 1));
+    // Pre-cached Gate Portal Arch Geometries (Chunky Clash Royale Stone & Gold Arena Portals!)
+    this.gateBaseGeo = this.regGeo(makeExtruded(makeRoundedRectShape(0.68, 0.44, 0.09), 0.72, 0.05, 0.05, 1));
+    this.gateStanchionGeo = this.regGeo(makeExtruded(makeRoundedRectShape(0.38, 3.28, 0.07), 0.48, 0.045, 0.045, 1));
+    this.gateCapGeo = this.regGeo(makeExtruded(makeHexShape(0.36, 0.28), 0.56, 0.045, 0.045, 1));
+    this.gateEmitterGeo = this.regGeo(new THREE.CylinderGeometry(0.085, 0.085, 2.94, 8));
+    this.gateCrownGeo = this.regGeo(makeExtruded(makeRoundedRectShape(0.92, 0.24, 0.05), 0.38, 0.035, 0.035, 1));
+    this.gateCrownPointGeo = this.regGeo(new THREE.ConeGeometry(0.18, 0.46, 5));
+    this.gateGemGeo = this.regGeo(new THREE.OctahedronGeometry(0.16, 0));
+    this.hitFlashGeo = this.regGeo(new THREE.IcosahedronGeometry(0.76, 1));
+  }
+
+  /** Adds a crisp, lightweight Clash Royale inverted-hull cartoon ink outline around a mesh */
+  private addCartoonOutline(mesh: THREE.Mesh, thickness = 1.075): void {
+    const outline = new THREE.Mesh(mesh.geometry, this.cartoonOutlineMat);
+    outline.scale.setScalar(thickness);
+    mesh.add(outline);
   }
 
   private regGeo<T extends THREE.BufferGeometry>(g: T): T {
@@ -937,6 +987,7 @@ export class SculptAssetRegistry {
     const torso = new THREE.Mesh(torsoGeo, this.royalBlue);
     torso.position.set(0, 0.36, 0);
     torso.castShadow = true;
+    this.addCartoonOutline(torso, 1.07);
 
     const beltGeo = this.regGeo(makeExtruded(makeRoundedRectShape(0.72, 0.17, 0.05), 0.5, 0.03, 0.03, 1));
     const belt = new THREE.Mesh(beltGeo, this.gunmetalMatte);
@@ -1103,6 +1154,7 @@ export class SculptAssetRegistry {
     const helmDome = new THREE.Mesh(this.regGeo(new THREE.SphereGeometry(0.48, 20, 16)), this.royalBlue);
     helmDome.scale.set(1.03, 0.99, 1.08);
     helmDome.castShadow = true;
+    this.addCartoonOutline(helmDome, 1.075);
 
     const crestShape = new THREE.Shape();
     crestShape.moveTo(-0.38, -0.02);
@@ -1396,8 +1448,8 @@ export class SculptAssetRegistry {
 
     const meSpriteMat = this.regMat(new THREE.SpriteMaterial({ map: meBadgeTex, depthTest: false }));
     const meSprite = new THREE.Sprite(meSpriteMat);
-    meSprite.scale.set(1.18, 0.72, 1);
-    meSprite.position.set(0, 2.68, 0);
+    meSprite.scale.set(0.86, 0.56, 1);
+    meSprite.position.set(0, 2.48, 0);
     g.add(meSprite);
 
     return {
@@ -1450,6 +1502,7 @@ export class SculptAssetRegistry {
 
     const torso = new THREE.Mesh(this.sqTorsoGeo, this.cobaltArmor);
     torso.position.set(0, 0.28, 0);
+    this.addCartoonOutline(torso, 1.08);
     const goldTrim = new THREE.Mesh(this.sqChestBadgeGeo, this.royalGold);
     goldTrim.position.set(0, 0.31, -0.26);
 
@@ -1461,6 +1514,7 @@ export class SculptAssetRegistry {
 
     const head = new THREE.Mesh(this.sqHeadGeo, this.royalBlue);
     head.position.set(0, 0.8, 0);
+    this.addCartoonOutline(head, 1.08);
     const crest = new THREE.Mesh(this.sqCrestGeo, this.royalGold);
     crest.position.set(0, 1.1, 0.03);
     const visor = new THREE.Mesh(this.sqVisorGeo, this.cyanVisor);
@@ -1560,6 +1614,7 @@ export class SculptAssetRegistry {
         const carapace = new THREE.Mesh(this.swCarapaceGeo, primary);
         carapace.position.set(0, 0.84, 0);
         carapace.castShadow = true;
+        this.addCartoonOutline(carapace, 1.08);
 
         // Beveled bronze/gold chest bib & glowing orange furnace core
         const chestFrame = new THREE.Mesh(this.sqChestBadgeGeo, this.royalGold);
@@ -1573,6 +1628,7 @@ export class SculptAssetRegistry {
         const head = new THREE.Mesh(this.swHeadGeo, this.enemyShieldDark);
         head.scale.set(1.12, 1.04, 1.1);
         head.position.set(0, 1.34, 0.04);
+        this.addCartoonOutline(head, 1.08);
         const headCrest = new THREE.Mesh(this.sqCrestGeo, this.royalGold);
         headCrest.position.set(0, 1.62, 0.02);
         const visor = new THREE.Mesh(this.sqVisorGeo, this.enemyAmberEye);
@@ -1689,6 +1745,7 @@ export class SculptAssetRegistry {
         const shieldPlate = new THREE.Mesh(this.shTowerShieldGeo, this.enemyShieldDark);
         shieldPlate.position.set(0, 0.96, 0.56);
         shieldPlate.castShadow = true;
+        this.addCartoonOutline(shieldPlate, 1.06);
         const shieldFrame = new THREE.Mesh(this.shTowerShieldGeo, this.royalGold);
         shieldFrame.scale.set(1.06, 1.05, 0.65);
         shieldFrame.position.set(0, 0.96, 0.51);
@@ -1929,6 +1986,14 @@ export class SculptAssetRegistry {
       armorHalo.name = 'armorHalo';
       bodyGroup.add(armorHalo);
     }
+
+    // Bright cartoon white-gold hit-flash overlay (toggled instantaneously on damage impact!)
+    const hitFlashMesh = new THREE.Mesh(this.hitFlashGeo, this.hitFlashMat);
+    hitFlashMesh.position.set(0, 0.92, 0.12);
+    hitFlashMesh.scale.set(1.05, 1.28, 0.95);
+    hitFlashMesh.visible = false;
+    hitFlashMesh.name = 'hitFlash';
+    bodyGroup.add(hitFlashMesh);
 
     g.add(bodyGroup);
 
@@ -2314,7 +2379,7 @@ export class SculptAssetRegistry {
   }
 
   // =========================================================================
-  // 6. HOLOGRAPHIC ROYAL PORTAL GATE FRAME
+  // 6. CLASH ROYALE ROYAL ARENA STONE & GOLD PORTAL ARCHWAY
   // =========================================================================
   public buildGateArchFrame(
     group: THREE.Group,
@@ -2324,35 +2389,66 @@ export class SculptAssetRegistry {
     const halfW = width * 0.48;
 
     for (const side of [-1, 1]) {
-      const base = new THREE.Mesh(this.gateBaseGeo, this.gunmetalMatte);
-      base.position.set(side * halfW, 0.17, 0);
-      const stanchion = new THREE.Mesh(this.gateStanchionGeo, this.gunmetalMatte);
-      stanchion.position.set(side * halfW, 1.72, 0);
+      // Sculpted cream-marble & dark-stone stepped pedestal base
+      const base = new THREE.Mesh(this.gateBaseGeo, this.royalMarble);
+      base.position.set(side * halfW, 0.2, 0);
+      const baseGoldTrim = new THREE.Mesh(this.gateBaseGeo, this.royalGold);
+      baseGoldTrim.scale.set(0.86, 0.44, 0.88);
+      baseGoldTrim.position.set(side * halfW, 0.44, 0);
+
+      // Chamfered cobalt-stone Royal Arena column + middle golden band
+      const stanchion = new THREE.Mesh(this.gateStanchionGeo, this.royalStoneDark);
+      stanchion.position.set(side * halfW, 1.76, 0);
+      const midBand = new THREE.Mesh(this.gateCapGeo, this.royalGold);
+      midBand.scale.set(0.76, 0.56, 0.85);
+      midBand.position.set(side * halfW, 1.76, 0);
+
+      // Sculpted golden capital + glowing faction orb finial!
       const cap = new THREE.Mesh(this.gateCapGeo, this.royalGold);
-      cap.position.set(side * halfW, 3.36, 0);
+      cap.position.set(side * halfW, 3.38, 0);
+      const capGem = new THREE.Mesh(this.gateGemGeo, pillarMat);
+      capGem.position.set(side * halfW, 3.74, 0);
+
+      // Glowing inner crystal rune column
       const emitter = new THREE.Mesh(this.gateEmitterGeo, pillarMat);
-      emitter.position.set(side * (halfW - side * 0.17), 1.66, 0.04);
-      group.add(base, stanchion, cap, emitter);
+      emitter.position.set(side * (halfW - side * 0.2), 1.68, 0.04);
+
+      group.add(base, baseGoldTrim, stanchion, midBand, cap, capGem, emitter);
     }
 
     const widthKey = Math.round(width * 10);
     let cachedTop = this.gateTopBarCache.get(widthKey);
     if (!cachedTop) {
       cachedTop = {
-        bar: this.regGeo(makeExtruded(makeRoundedRectShape(width + 0.28, 0.28, 0.07), 0.46, 0.04, 0.04, 1)),
-        glow: this.regGeo(new THREE.BoxGeometry(width - 0.18, 0.1, 0.48)),
+        bar: this.regGeo(makeExtruded(makeRoundedRectShape(width + 0.34, 0.34, 0.08), 0.5, 0.045, 0.045, 1)),
+        glow: this.regGeo(new THREE.BoxGeometry(width - 0.14, 0.12, 0.54)),
       };
       this.gateTopBarCache.set(widthKey, cachedTop);
     }
 
-    const topBar = new THREE.Mesh(cachedTop.bar, this.gunmetalMatte);
-    topBar.position.set(0, 3.34, 0);
+    const topBar = new THREE.Mesh(cachedTop.bar, this.royalStoneDark);
+    topBar.position.set(0, 3.38, 0);
     const topGlowStrip = new THREE.Mesh(cachedTop.glow, pillarMat);
-    topGlowStrip.position.set(0, 3.34, 0.02);
-    const crownCrest = new THREE.Mesh(this.gateCrownGeo, this.royalGold);
-    crownCrest.position.set(0, 3.58, 0);
+    topGlowStrip.position.set(0, 3.38, 0.02);
 
-    group.add(topBar, topGlowStrip, crownCrest);
+    // Iconic 3-Point Carved Clash Royale Golden Crown Pediment + Glowing Center Jewel!
+    const crownBase = new THREE.Mesh(this.gateCrownGeo, this.royalGold);
+    crownBase.position.set(0, 3.66, 0);
+    const crownPtC = new THREE.Mesh(this.gateCrownPointGeo, this.royalGold);
+    crownPtC.position.set(0, 3.98, 0);
+    const crownPtL = new THREE.Mesh(this.gateCrownPointGeo, this.royalGold);
+    crownPtL.scale.set(0.84, 0.78, 0.84);
+    crownPtL.position.set(-0.34, 3.9, 0);
+    crownPtL.rotation.z = 0.24;
+    const crownPtR = new THREE.Mesh(this.gateCrownPointGeo, this.royalGold);
+    crownPtR.scale.set(0.84, 0.78, 0.84);
+    crownPtR.position.set(0.34, 3.9, 0);
+    crownPtR.rotation.z = -0.24;
+    const crownGem = new THREE.Mesh(this.gateGemGeo, pillarMat);
+    crownGem.scale.setScalar(1.12);
+    crownGem.position.set(0, 3.68, 0.22);
+
+    group.add(topBar, topGlowStrip, crownBase, crownPtC, crownPtL, crownPtR, crownGem);
   }
 
   // =========================================================================
@@ -2484,40 +2580,57 @@ export class SculptAssetRegistry {
   }
 
   public createSectorArches(roadHalfWidth: number, railAccentMat: THREE.MeshStandardMaterial): THREE.Group[] {
-    // Open-sky Winged Royal-Tech Flanking Rib Towers (zero overhead cross-beam to ever clip the camera!)
+    // Sculpted Clash Royale Sky Citadel Marble-and-Gold Turret Watch-Pillars (matches the castle vista 100%!)
     const arches: THREE.Group[] = [];
-    const ribShape = new THREE.Shape();
-    ribShape.moveTo(0, 0);
-    ribShape.lineTo(0.75, 0);
-    ribShape.lineTo(0.95, 3.6);
-    ribShape.lineTo(0.25, 6.2);
-    ribShape.lineTo(-0.55, 6.65);
-    ribShape.lineTo(-0.78, 6.15);
-    ribShape.lineTo(0.08, 5.45);
-    ribShape.lineTo(0.18, 3.2);
-    ribShape.closePath();
-
-    const ribGeo = this.regGeo(makeExtruded(ribShape, 0.62, 0.06, 0.06, 2));
-    const capGeo = this.regGeo(makeExtruded(makeHexShape(0.44, 0.44), 0.76, 0.05, 0.05, 1));
-    const stripGeo = this.regGeo(new THREE.BoxGeometry(0.16, 4.4, 0.7));
+    const plinthGeo = this.regGeo(new THREE.CylinderGeometry(0.92, 1.12, 1.35, 8));
+    const goldBandGeo = this.regGeo(new THREE.TorusGeometry(0.84, 0.13, 6, 8).rotateX(Math.PI / 2));
+    const shaftGeo = this.regGeo(new THREE.CylinderGeometry(0.68, 0.82, 3.9, 8));
+    const capitalGeo = this.regGeo(new THREE.CylinderGeometry(0.96, 0.72, 0.65, 8));
+    const turretRoofGeo = this.regGeo(new THREE.ConeGeometry(1.16, 2.25, 8));
+    const finialGeo = this.regGeo(new THREE.OctahedronGeometry(0.32, 0));
+    const windowGlowGeo = this.regGeo(new THREE.BoxGeometry(0.28, 1.65, 0.92));
 
     const count = 4;
     for (let i = 0; i < count; i++) {
       const arch = new THREE.Group();
       for (const side of [-1, 1]) {
         const tower = new THREE.Group();
-        tower.position.set(side * (roadHalfWidth + 1.45), 0, 0);
-        tower.scale.x = side;
-        const rib = new THREE.Mesh(ribGeo, this.cobaltArmor);
-        rib.position.y = 3.3;
-        const goldBase = new THREE.Mesh(capGeo, this.royalGold);
-        goldBase.position.set(0.32, 0.55, 0);
-        const goldTip = new THREE.Mesh(capGeo, this.royalGold);
-        goldTip.scale.setScalar(0.85);
-        goldTip.position.set(-0.58, 6.35, 0);
-        const glowStrip = new THREE.Mesh(stripGeo, railAccentMat);
-        glowStrip.position.set(0.12, 3.15, 0);
-        tower.add(rib, goldBase, goldTip, glowStrip);
+        tower.position.set(side * (roadHalfWidth + 1.85), -0.3, 0);
+
+        const plinth = new THREE.Mesh(plinthGeo, this.royalMarble);
+        plinth.position.y = 0.68;
+
+        const lowBand = new THREE.Mesh(goldBandGeo, this.royalGold);
+        lowBand.position.y = 1.38;
+
+        const shaft = new THREE.Mesh(shaftGeo, this.royalMarble);
+        shaft.position.y = 3.25;
+
+        const midBand = new THREE.Mesh(goldBandGeo, this.royalGold);
+        midBand.scale.setScalar(0.94);
+        midBand.position.y = 3.35;
+
+        const glowInset = new THREE.Mesh(windowGlowGeo, railAccentMat);
+        glowInset.position.set(-side * 0.48, 3.25, 0);
+
+        const capital = new THREE.Mesh(capitalGeo, this.royalGold);
+        capital.position.y = 5.45;
+
+        const roof = new THREE.Mesh(turretRoofGeo, this.royalBlue);
+        roof.position.y = 6.9;
+
+        const roofRim = new THREE.Mesh(goldBandGeo, this.royalGold);
+        roofRim.scale.setScalar(1.22);
+        roofRim.position.y = 5.82;
+
+        const finial = new THREE.Mesh(finialGeo, this.royalGold);
+        finial.position.y = 8.28;
+
+        const orb = new THREE.Mesh(finialGeo, railAccentMat);
+        orb.scale.setScalar(1.15);
+        orb.position.set(-side * 0.85, 5.15, 0);
+
+        tower.add(plinth, lowBand, shaft, midBand, glowInset, capital, roof, roofRim, finial, orb);
         arch.add(tower);
       }
       arches.push(arch);

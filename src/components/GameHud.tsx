@@ -132,7 +132,7 @@ export const GameHud: React.FC<GameHudProps> = ({
             {(hud.combo >= 2 || hud.overdriveTimer > 0) && (
               <div className="flex items-baseline gap-2 pl-1">
                 {hud.combo >= 2 && (
-                  <div className="flex items-baseline gap-1.5">
+                  <div key={hud.combo} className="flex items-baseline gap-1.5 royal-pop-in">
                     <span className="font-display font-black text-2xl sm:text-3xl text-amber-300 royal-text-stroke font-mono-num">
                       {hud.combo}
                     </span>
@@ -296,19 +296,19 @@ export const GameHud: React.FC<GameHudProps> = ({
           )}
 
           {hud.counterWarnSide ? (
-            <div className="px-4 py-1.5 rounded-xl bg-emerald-600 border-2 border-[#061026] shadow-[0_3px_0_#061026] text-xs font-black text-white royal-text-stroke-sm">
+            <div className="royal-pop-in px-4 py-1.5 rounded-xl bg-emerald-600 border-2 border-[#061026] shadow-[0_3px_0_#061026] text-xs font-black text-white royal-text-stroke-sm">
               {dict.breachSafe} ({hud.counterWarnTimer.toFixed(1)}s)
             </div>
           ) : hud.breachSide ? (
-            <div className="px-4 py-1.5 rounded-xl bg-rose-600 border-2 border-[#061026] shadow-[0_3px_0_#061026] text-xs font-black text-white royal-text-stroke-sm">
+            <div className="royal-pop-in px-4 py-1.5 rounded-xl bg-rose-600 border-2 border-[#061026] shadow-[0_3px_0_#061026] text-xs font-black text-white royal-text-stroke-sm">
               {dict.breachAlert} ({hud.breachTimer.toFixed(1)}s)
             </div>
           ) : hud.bossWarningTimer > 0 ? (
-            <div className="px-4 py-1.5 rounded-xl bg-rose-700 border-2 border-[#061026] shadow-[0_4px_0_#061026] text-xs sm:text-sm font-display font-black text-amber-200 royal-text-stroke-sm tracking-wider">
+            <div className="royal-pop-in px-4 py-1.5 rounded-xl bg-rose-700 border-2 border-[#061026] shadow-[0_4px_0_#061026] text-xs sm:text-sm font-display font-black text-amber-200 royal-text-stroke-sm tracking-wider">
               {dict.bossWarning}
             </div>
           ) : bannerText ? (
-            <div className="px-4 py-1.5 rounded-xl royal-panel-gold text-xs font-black text-amber-300 royal-text-stroke-sm">
+            <div key={bannerText} className="royal-pop-in px-4 py-1.5 rounded-xl royal-panel-gold text-xs font-black text-amber-300 royal-text-stroke-sm">
               {bannerText}
             </div>
           ) : hud.distance < 28 && !hud.boss ? (
@@ -324,7 +324,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               {callouts.map((c) => (
                 <div
                   key={c.id}
-                  className="font-display font-black text-lg sm:text-2xl tracking-wide royal-text-stroke"
+                  className="royal-pop-in font-display font-black text-lg sm:text-2xl tracking-wide royal-text-stroke"
                   style={{ color: c.color }}
                 >
                   {c.text}

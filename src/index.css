@@ -183,6 +183,45 @@
   pointer-events: none;
 }
 
+/* Zero-GC World-Space Projected 3D Combat Floating Popups */
+.combat-float-pop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-family: "Chakra Petch", "Noto Sans SC", sans-serif;
+  font-weight: 900;
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  will-change: transform, opacity;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 4px #061026;
+  text-shadow: 0 3px 0 #061026, 0 5px 10px rgba(3, 8, 22, 0.72);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Snappy Supercell / Clash Royale Elastic Pop-In for Banners & Callouts */
+@keyframes royalPop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.72);
+  }
+  58% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.royal-pop-in {
+  animation: royalPop 260ms cubic-bezier(0.22, 1.28, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

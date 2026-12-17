@@ -67,44 +67,62 @@ export function createBiomeTexturePacks(maxAniso: number): Record<BiomeId, Biome
     ctx.fillRect(114, 0, 40, 1024);
     ctx.fillRect(358, 0, 40, 1024);
 
-    // Chunky beveled Clash-style warm sandstone flagstones down the center & edges
-    for (let y = 16; y < 1024; y += 128) {
-      // Center stepping slab with dark cartoon outline & cream highlight
-      ctx.fillStyle = '#5c4028';
+    // Chunky hand-painted Clash Royale warm sandstone cobble pavers & moss tufts
+    for (let y = 12; y < 1024; y += 128) {
+      // Sculpted rounded-stone centerpiece paver with rich warm shading
+      ctx.fillStyle = '#5c3c22';
       ctx.beginPath();
-      ctx.roundRect(230, y + 4, 52, 78, 14);
+      ctx.roundRect(222, y + 6, 68, 86, 18);
       ctx.fill();
-      ctx.fillStyle = '#e8d7b9';
+      ctx.fillStyle = '#d9be91';
       ctx.beginPath();
-      ctx.roundRect(234, y, 44, 70, 11);
+      ctx.roundRect(226, y + 2, 60, 78, 15);
       ctx.fill();
-      ctx.fillStyle = '#fffbeb';
+      ctx.fillStyle = '#f5e6c8';
       ctx.beginPath();
-      ctx.roundRect(240, y + 6, 32, 14, 5);
+      ctx.roundRect(234, y + 8, 44, 22, 8);
       ctx.fill();
+      // Subtle stone crack detail
+      ctx.strokeStyle = 'rgba(92, 60, 34, 0.35)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(238, y + 48);
+      ctx.lineTo(256, y + 54);
+      ctx.lineTo(270, y + 44);
+      ctx.stroke();
 
-      // Side cobble accent stones (strongly reinforce forward scrolling speed!)
-      for (const sx of [84, 392]) {
-        ctx.fillStyle = 'rgba(92, 64, 40, 0.45)';
+      // Staggered flanking warm cobblestone accents (strong forward motion cues!)
+      for (const sx of [78, 392]) {
+        ctx.fillStyle = 'rgba(92, 60, 34, 0.52)';
         ctx.beginPath();
-        ctx.roundRect(sx, y + 42, 36, 46, 10);
+        ctx.roundRect(sx, y + 46, 44, 52, 12);
         ctx.fill();
-        ctx.fillStyle = '#d6c19e';
+        ctx.fillStyle = '#cfa974';
         ctx.beginPath();
-        ctx.roundRect(sx + 2, y + 39, 32, 42, 8);
+        ctx.roundRect(sx + 3, y + 43, 38, 46, 10);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 248, 224, 0.45)';
+        ctx.beginPath();
+        ctx.roundRect(sx + 8, y + 48, 26, 10, 4);
         ctx.fill();
       }
     }
 
-    // Painterly wildflowers & clover along verges
-    for (let i = 0; i < 140; i++) {
-      const py = (i * 73) % 1024;
+    // Lush emerald clover tufts & wildflowers encroaching naturally along both road verges
+    for (let i = 0; i < 96; i++) {
+      const py = (i * 89 + 17) % 1024;
       const isLeft = i % 2 === 0;
-      const px = isLeft ? 8 + ((i * 29) % 48) : 456 + ((i * 29) % 48);
-      ctx.fillStyle = i % 3 === 0 ? '#facc15' : i % 3 === 1 ? '#fef9c3' : '#fb7185';
+      const px = isLeft ? 10 + ((i * 23) % 44) : 458 + ((i * 23) % 44);
+      ctx.fillStyle = i % 3 === 0 ? '#3b8220' : '#4fa32a';
       ctx.beginPath();
-      ctx.arc(px, py, 4.2 + (i % 3), 0, Math.PI * 2);
+      ctx.arc(px, py, 9 + (i % 5), 0, Math.PI * 2);
       ctx.fill();
+      if (i % 2 === 0) {
+        ctx.fillStyle = i % 4 === 0 ? '#facc15' : '#fef9c3';
+        ctx.beginPath();
+        ctx.arc(px + 2, py - 2, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
@@ -136,42 +154,59 @@ export function createBiomeTexturePacks(maxAniso: number): Record<BiomeId, Biome
     }
   }
 
-  // Clash Royale iconic mowed checkerboard stylized grass + golden wildflowers
+  // Seamless Painterly Clash Royale Sunlit Meadow Hills (zero harsh checkerboard or repeating dot stripes!)
   const meadowTerrain = document.createElement('canvas');
   meadowTerrain.width = 512;
   meadowTerrain.height = 512;
   {
     const ctx = meadowTerrain.getContext('2d')!;
-    const tile = 128;
-    for (let gy = 0; gy < 4; gy++) {
-      for (let gx = 0; gx < 4; gx++) {
-        const light = (gx + gy) % 2 === 0;
-        ctx.fillStyle = light ? '#4e9c27' : '#3f8420';
-        ctx.fillRect(gx * tile, gy * tile, tile, tile);
+    // Rich warm Clash Royale emerald lawn base
+    ctx.fillStyle = '#4c9826';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Subtle soft mowed-meadow diagonal sun ribbons (gentle low-contrast Supercell richness!)
+    ctx.fillStyle = 'rgba(116, 198, 56, 0.24)';
+    ctx.fillRect(0, 0, 512, 256);
+    ctx.fillStyle = 'rgba(42, 108, 22, 0.16)';
+    ctx.fillRect(0, 256, 512, 256);
+
+    // Organic painterly sunlit meadow patches & shaded clover beds (wrapped cleanly across edges)
+    for (let i = 0; i < 42; i++) {
+      const cx = (i * 113 + 37) % 512;
+      const cy = (i * 157 + 23) % 512;
+      const rx = 44 + (i % 5) * 14;
+      const ry = 30 + (i % 4) * 10;
+      const col =
+        i % 3 === 0
+          ? 'rgba(138, 212, 60, 0.28)'
+          : i % 3 === 1
+            ? 'rgba(54, 124, 28, 0.24)'
+            : 'rgba(198, 224, 68, 0.18)';
+      ctx.fillStyle = col;
+      for (const ox of [-512, 0, 512]) {
+        for (const oy of [-512, 0, 512]) {
+          if (cx + ox > -rx && cx + ox < 512 + rx && cy + oy > -ry && cy + oy < 512 + ry) {
+            ctx.beginPath();
+            ctx.ellipse(cx + ox, cy + oy, rx, ry, (i % 6) * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       }
     }
-    // Soft painterly sunlit clover & golden flower clusters
-    for (let i = 0; i < 48; i++) {
-      const cx = (i * 97 + 31) % 512;
-      const cy = (i * 131 + 19) % 512;
-      ctx.fillStyle =
-        i % 3 === 0
-          ? 'rgba(250, 204, 21, 0.36)'
-          : i % 3 === 1
-            ? 'rgba(134, 214, 62, 0.42)'
-            : 'rgba(54, 118, 28, 0.32)';
+
+    // Soft hand-painted grass blade tufts (subtle tonal variety, never harsh bright polka-dots)
+    for (let i = 0; i < 160; i++) {
+      const px = (i * 89 + 19) % 512;
+      const py = (i * 131 + 11) % 512;
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(182, 232, 84, 0.45)' : 'rgba(38, 92, 20, 0.36)';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.ellipse(cx, cy, 32 + (i % 4) * 10, 24 + (i % 3) * 8, (i % 5) * 0.4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // Crisp cartoon grass blades & wildflower dots
-    for (let i = 0; i < 260; i++) {
-      const px = (i * 67 + 13) % 512;
-      const py = (i * 113 + 7) % 512;
-      ctx.fillStyle = i % 4 === 0 ? '#fde047' : i % 4 === 1 ? '#fef9c3' : '#3b7d1e';
-      ctx.beginPath();
-      ctx.arc(px, py, i % 4 < 2 ? 3.2 : 2.2, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px - 4, py - 9);
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + 5, py - 8);
+      ctx.stroke();
     }
   }
 
@@ -266,32 +301,43 @@ export function createBiomeTexturePacks(maxAniso: number): Record<BiomeId, Biome
     }
   }
 
+  // Seamless Painterly Clash Royale Blossom Village Meadow (lush organic turf + delicate fallen petals)
   const villageTerrain = document.createElement('canvas');
   villageTerrain.width = 512;
   villageTerrain.height = 512;
   {
     const ctx = villageTerrain.getContext('2d')!;
-    const tile = 128;
-    for (let gy = 0; gy < 4; gy++) {
-      for (let gx = 0; gx < 4; gx++) {
-        ctx.fillStyle = (gx + gy) % 2 === 0 ? '#498f2a' : '#3c7a22';
-        ctx.fillRect(gx * tile, gy * tile, tile, tile);
+    ctx.fillStyle = '#488d2c';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = 'rgba(104, 178, 62, 0.22)';
+    ctx.fillRect(0, 0, 512, 256);
+    for (let i = 0; i < 38; i++) {
+      const cx = (i * 127 + 29) % 512;
+      const cy = (i * 163 + 17) % 512;
+      const rx = 46 + (i % 4) * 12;
+      const ry = 32 + (i % 3) * 10;
+      ctx.fillStyle =
+        i % 3 === 0
+          ? 'rgba(122, 196, 74, 0.26)'
+          : i % 3 === 1
+            ? 'rgba(50, 112, 34, 0.24)'
+            : 'rgba(244, 168, 200, 0.14)';
+      for (const ox of [-512, 0, 512]) {
+        for (const oy of [-512, 0, 512]) {
+          if (cx + ox > -rx && cx + ox < 512 + rx && cy + oy > -ry && cy + oy < 512 + ry) {
+            ctx.beginPath();
+            ctx.ellipse(cx + ox, cy + oy, rx, ry, (i % 5) * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       }
     }
-    for (let i = 0; i < 36; i++) {
-      const sx = (i * 107 + 20) % 512;
-      const sy = (i * 149 + 15) % 512;
-      ctx.fillStyle = 'rgba(226, 214, 193, 0.5)';
+    for (let i = 0; i < 120; i++) {
+      const px = (i * 97 + 13) % 512;
+      const py = (i * 139 + 29) % 512;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(244, 114, 182, 0.55)' : 'rgba(38, 88, 24, 0.35)';
       ctx.beginPath();
-      ctx.ellipse(sx, sy, 14, 9, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    for (let i = 0; i < 240; i++) {
-      const px = (i * 83 + 11) % 512;
-      const py = (i * 117 + 29) % 512;
-      ctx.fillStyle = i % 3 === 0 ? '#f472b6' : i % 3 === 1 ? '#fce7f3' : '#3d7422';
-      ctx.beginPath();
-      ctx.arc(px, py, 3.2 + (i % 2), 0, Math.PI * 2);
+      ctx.ellipse(px, py, 4.2, 2.5, (i % 5) * 0.6, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -395,61 +441,77 @@ export function createBiomeTexturePacks(maxAniso: number): Record<BiomeId, Biome
   }
 
   // =========================================================================
-  // 4. HARBOR — Clash Royale Royal Arena Citadel
+  // 4. HARBOR — Clash Royale Royal Arena Citadel (Deep Cobalt & Cream-Marble Tiles!)
   // =========================================================================
   const harborRoad = document.createElement('canvas');
   harborRoad.width = 512;
   harborRoad.height = 1024;
   {
     const ctx = harborRoad.getContext('2d')!;
-    const baseGrad = ctx.createLinearGradient(0, 0, 512, 0);
-    baseGrad.addColorStop(0, '#1d4ed8');
-    baseGrad.addColorStop(0.18, '#2563eb');
-    baseGrad.addColorStop(0.5, '#3b82f6');
-    baseGrad.addColorStop(0.82, '#2563eb');
-    baseGrad.addColorStop(1, '#1d4ed8');
-    ctx.fillStyle = baseGrad;
+    // Rich dark royal mortar bed
+    ctx.fillStyle = '#0f224d';
     ctx.fillRect(0, 0, 512, 1024);
 
-    // Carved marble arena tile joints + forward royal chevrons
-    for (let y = 0; y < 1024; y += 128) {
-      ctx.fillStyle = 'rgba(7, 18, 43, 0.52)';
-      ctx.fillRect(28, y, 456, 6);
-      ctx.fillStyle = 'rgba(224, 242, 254, 0.32)';
-      ctx.fillRect(28, y + 6, 456, 4);
+    // Sculpted Royal Arena cobalt-and-sapphire beveled stone slabs (no white blowout!)
+    const rowH = 128;
+    for (let row = 0; row < 8; row++) {
+      const y = row * rowH;
+      const shift = (row % 2) * 56;
+      for (let x = -56; x < 540; x += 116) {
+        const shade = (row * 5 + Math.floor(x / 116) * 7) % 3;
+        const fills = ['#1e48a8', '#2554bf', '#193d94'];
+        ctx.fillStyle = '#0a193d';
+        ctx.beginPath();
+        ctx.roundRect(x + shift + 2, y + 3, 110, rowH - 6, 12);
+        ctx.fill();
+        ctx.fillStyle = fills[shade];
+        ctx.beginPath();
+        ctx.roundRect(x + shift + 5, y + 6, 104, rowH - 12, 9);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(147, 197, 253, 0.24)';
+        ctx.beginPath();
+        ctx.roundRect(x + shift + 12, y + 10, 88, 9, 4);
+        ctx.fill();
+      }
+      // Subtle forward royal gold-cyan chevrons along both lanes
       const drawChevron = (cx: number, cy: number) => {
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.54)';
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.62)';
         ctx.lineWidth = 8;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         ctx.beginPath();
-        // Canvas Y increases toward FAR (-Z), so tip at cy+16 points FORWARD down the skybridge!
-        ctx.moveTo(cx - 34, cy - 12);
+        ctx.moveTo(cx - 32, cy - 12);
         ctx.lineTo(cx, cy + 16);
-        ctx.lineTo(cx + 34, cy - 12);
+        ctx.lineTo(cx + 32, cy - 12);
         ctx.stroke();
       };
-      drawChevron(134, y + 66);
-      drawChevron(378, y + 66);
+      drawChevron(132, y + 66);
+      drawChevron(380, y + 66);
     }
 
+    // Cream-Marble & Royal Gold Skybridge Side Curbstones (matches the Castle towers!)
     ctx.fillStyle = '#07122b';
-    ctx.fillRect(0, 0, 34, 1024);
-    ctx.fillRect(478, 0, 34, 1024);
+    ctx.fillRect(0, 0, 40, 1024);
+    ctx.fillRect(472, 0, 40, 1024);
+    ctx.fillStyle = '#e8dec8';
+    ctx.fillRect(4, 0, 22, 1024);
+    ctx.fillRect(486, 0, 22, 1024);
     ctx.fillStyle = '#eab308';
-    ctx.fillRect(6, 0, 18, 1024);
-    ctx.fillRect(488, 0, 18, 1024);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(26, 0, 6, 1024);
-    ctx.fillRect(480, 0, 6, 1024);
+    ctx.fillRect(26, 0, 10, 1024);
+    ctx.fillRect(476, 0, 10, 1024);
 
+    // Center Royal Gold Inlaid Runner Plaques
     for (let y = 18; y < 1024; y += 128) {
-      ctx.fillStyle = '#eab308';
+      ctx.fillStyle = '#78350f';
       ctx.beginPath();
-      ctx.roundRect(245, y, 22, 76, 6);
+      ctx.roundRect(241, y + 2, 30, 80, 8);
       ctx.fill();
-      ctx.fillStyle = '#fef08a';
-      ctx.fillRect(251, y + 8, 10, 60);
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.roundRect(245, y, 22, 74, 6);
+      ctx.fill();
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(251, y + 8, 10, 56);
     }
   }
 
@@ -476,68 +538,100 @@ export function createBiomeTexturePacks(maxAniso: number): Record<BiomeId, Biome
   }
 
   // =========================================================================
-  // 5. ORBITAL — Clash Royale Electro Valley Starlight Arena
+  // 5. ORBITAL — Clash Royale Electro Valley Starlight Arena Deck!
   // =========================================================================
   const orbitalRoad = document.createElement('canvas');
   orbitalRoad.width = 512;
   orbitalRoad.height = 1024;
   {
     const ctx = orbitalRoad.getContext('2d')!;
-    const g = ctx.createLinearGradient(0, 0, 512, 0);
-    g.addColorStop(0, '#1e1b4b');
-    g.addColorStop(0.25, '#312e81');
-    g.addColorStop(0.5, '#4338ca');
-    g.addColorStop(0.75, '#312e81');
-    g.addColorStop(1, '#1e1b4b');
-    ctx.fillStyle = g;
+    ctx.fillStyle = '#0b102c';
     ctx.fillRect(0, 0, 512, 1024);
 
-    for (let y = 0; y < 1024; y += 128) {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
-      ctx.fillRect(28, y, 456, 6);
-      ctx.fillStyle = 'rgba(125, 211, 252, 0.4)';
-      ctx.fillRect(28, y + 6, 456, 4);
+    // Sculpted Electro-Valley beveled indigo-sapphire arena flagstones + glowing arcane seams!
+    const rowH = 128;
+    for (let row = 0; row < 8; row++) {
+      const y = row * rowH;
+      const shift = (row % 2) * 58;
+      for (let x = -58; x < 540; x += 116) {
+        const tone = (row * 3 + Math.floor(x / 116) * 5) % 3;
+        const fills = ['#252263', '#2e2a7a', '#1e1b52'];
+        ctx.fillStyle = '#090d24';
+        ctx.beginPath();
+        ctx.roundRect(x + shift + 2, y + 3, 110, rowH - 6, 12);
+        ctx.fill();
+        ctx.fillStyle = fills[tone];
+        ctx.beginPath();
+        ctx.roundRect(x + shift + 5, y + 6, 104, rowH - 12, 9);
+        ctx.fill();
+        // Arcane blue-violet top bevel glint
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.2)';
+        ctx.beginPath();
+        ctx.roundRect(x + shift + 12, y + 10, 88, 7, 3);
+        ctx.fill();
+      }
+      // Radiant Cyan-Gold Forward Arcane Chevrons
+      for (const cx of [132, 380]) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.58)';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx - 28, y + 54);
+        ctx.lineTo(cx, y + 80);
+        ctx.lineTo(cx + 28, y + 54);
+        ctx.stroke();
+      }
     }
+    // Royal Gold & Electric Cyan Border Rails
+    ctx.fillStyle = '#070b20';
+    ctx.fillRect(0, 0, 38, 1024);
+    ctx.fillRect(474, 0, 38, 1024);
     ctx.fillStyle = '#facc15';
-    ctx.fillRect(8, 0, 14, 1024);
-    ctx.fillRect(490, 0, 14, 1024);
+    ctx.fillRect(6, 0, 16, 1024);
+    ctx.fillRect(490, 0, 16, 1024);
     ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(24, 0, 8, 1024);
-    ctx.fillRect(480, 0, 8, 1024);
+    ctx.fillRect(24, 0, 9, 1024);
+    ctx.fillRect(479, 0, 9, 1024);
+
     for (let y = 18; y < 1024; y += 128) {
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath();
+      ctx.roundRect(242, y + 2, 28, 78, 8);
+      ctx.fill();
       ctx.fillStyle = '#38bdf8';
       ctx.beginPath();
       ctx.roundRect(246, y, 20, 74, 6);
       ctx.fill();
-      ctx.fillStyle = '#e0f2fe';
-      ctx.fillRect(251, y + 6, 10, 62);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(251, y + 8, 10, 56);
     }
   }
 
   const packMeadow: BiomeTexturePack = {
     road: makeAnisoTex(meadowRoad, 1, 11, maxAniso),
     curb: makeAnisoTex(meadowCurb, 1, 24, maxAniso),
-    terrain: makeAnisoTex(meadowTerrain, 4, 14, maxAniso),
+    terrain: makeAnisoTex(meadowTerrain, 2, 8, maxAniso),
   };
   const packVillage: BiomeTexturePack = {
     road: makeAnisoTex(villageRoad, 1, 11, maxAniso),
     curb: makeAnisoTex(villageCurb, 1, 24, maxAniso),
-    terrain: makeAnisoTex(villageTerrain, 4, 14, maxAniso),
+    terrain: makeAnisoTex(villageTerrain, 2, 8, maxAniso),
   };
   const packMountain: BiomeTexturePack = {
     road: makeAnisoTex(mountainRoad, 1, 11, maxAniso),
     curb: makeAnisoTex(mountainCurb, 1, 24, maxAniso),
-    terrain: makeAnisoTex(mountainTerrain, 3, 14, maxAniso),
+    terrain: makeAnisoTex(mountainTerrain, 2, 8, maxAniso),
   };
   const packHarbor: BiomeTexturePack = {
     road: makeAnisoTex(harborRoad, 1, 11, maxAniso),
     curb: makeAnisoTex(harborCurb, 1, 24, maxAniso),
-    terrain: makeAnisoTex(mountainTerrain, 2, 14, maxAniso),
+    terrain: makeAnisoTex(mountainTerrain, 2, 8, maxAniso),
   };
   const packOrbital: BiomeTexturePack = {
     road: makeAnisoTex(orbitalRoad, 1, 11, maxAniso),
     curb: makeAnisoTex(harborCurb, 1, 24, maxAniso),
-    terrain: makeAnisoTex(mountainTerrain, 2, 14, maxAniso),
+    terrain: makeAnisoTex(mountainTerrain, 2, 8, maxAniso),
   };
 
   return {
@@ -1226,47 +1320,75 @@ export class ScenerySculptor {
   }
 
   /**
-   * 5. CLASH ROYALE HOG MOUNTAIN CRAG + MULTI-TIER ALPINE PINE + ANIMATED WATERFALL + TORCH BRAZIER
+   * 5. CLASH ROYALE HOG MOUNTAIN JAGGED CRAG + MULTI-TIER SNOW-DUSTED PINE + WATERFALL + TORCH BRAZIER
+   * Sculpted from overlapping faceted granite boulders & organic snowdrifts (NO smooth traffic cones!)
    */
   private buildMountainCrag(
     withWaterfall: boolean,
     side: -1 | 1,
   ): { group: THREE.Group; waterfallTex?: THREE.CanvasTexture } {
     const g = new THREE.Group();
-    const peakH = withWaterfall ? 16.5 : 13.8;
 
-    // Faceted Painterly Granite Mountain Spire + Secondary Buttresses + Snow Summit
-    const peak = new THREE.Mesh(this.g(new THREE.ConeGeometry(5.8, peakH, 6)), this.mCliffRock);
-    peak.position.set(side * 4.0, peakH * 0.44, 0);
-    const buttress = new THREE.Mesh(this.g(new THREE.ConeGeometry(4.2, 8.6, 6)), this.mCliffRock);
-    buttress.position.set(side * 1.4, 3.4, 2.3);
-    const snowCap = new THREE.Mesh(this.g(new THREE.ConeGeometry(2.3, 4.6, 6)), this.mSnow);
-    snowCap.position.set(side * 4.0, peakH * 0.81, 0);
-    g.add(peak, buttress, snowCap);
+    // Sculpted Multi-Tier Jagged Granite Cliff Cluster (Hog Mountain Stylized Silhouette!)
+    const mainCrag = new THREE.Mesh(this.g(new THREE.DodecahedronGeometry(4.4, 0)), this.mCliffRock);
+    mainCrag.scale.set(1.15, withWaterfall ? 2.15 : 1.78, 0.95);
+    mainCrag.position.set(side * 4.2, withWaterfall ? 5.8 : 4.9, 0);
+    mainCrag.rotation.set(0.18, 0.42, -side * 0.14);
 
-    // 4-Tier Stylized Cartoon Alpine Pine clinging beside the cliff curve
-    const pTrunk = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.2, 0.34, 2.1, 6)), this.mBark);
+    const upperSpire = new THREE.Mesh(this.g(new THREE.DodecahedronGeometry(2.8, 0)), this.mCliffRock);
+    upperSpire.scale.set(0.92, 1.85, 0.88);
+    upperSpire.position.set(side * 4.5, withWaterfall ? 11.2 : 9.4, -0.4);
+    upperSpire.rotation.set(-0.12, 0.9, side * 0.08);
+
+    const buttress = new THREE.Mesh(this.g(new THREE.DodecahedronGeometry(3.2, 0)), this.mCliffRock);
+    buttress.scale.set(1.25, 1.32, 1.15);
+    buttress.position.set(side * 1.4, 2.7, 2.2);
+    buttress.rotation.set(0.22, -0.35, 0.12);
+
+    const mossLedge = new THREE.Mesh(this.g(new THREE.IcosahedronGeometry(2.05, 1)), this.mPineMid);
+    mossLedge.scale.set(1.4, 0.45, 1.2);
+    mossLedge.position.set(side * 1.6, 5.5, 2.0);
+
+    // Organic sculpted snowdrifts hugging the jagged upper ridge!
+    const snowDrift1 = new THREE.Mesh(this.g(new THREE.IcosahedronGeometry(2.15, 1)), this.mSnow);
+    snowDrift1.scale.set(1.15, 0.65, 1.05);
+    snowDrift1.position.set(side * 4.5, withWaterfall ? 14.3 : 12.2, -0.35);
+    const snowDrift2 = new THREE.Mesh(this.g(new THREE.IcosahedronGeometry(1.5, 1)), this.mSnow);
+    snowDrift2.scale.set(1.3, 0.48, 1.1);
+    snowDrift2.position.set(side * 2.9, withWaterfall ? 9.8 : 8.4, 1.2);
+
+    g.add(mainCrag, upperSpire, buttress, mossLedge, snowDrift1, snowDrift2);
+
+    // 4-Tier Snow-Dusted Stylized Cartoon Alpine Pine clinging beside the cliff curve
+    const pTrunk = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.22, 0.38, 2.1, 7)), this.mBark);
     pTrunk.position.set(-side * 1.15, 1.05, 1.5);
     g.add(pTrunk);
-    const tierRadii = [1.55, 1.26, 0.96, 0.62];
+    const tierRadii = [1.68, 1.36, 1.04, 0.66];
     for (let t = 0; t < 4; t++) {
-      const cone = new THREE.Mesh(
-        this.g(new THREE.ConeGeometry(tierRadii[t], 1.65 - t * 0.14, 7)),
+      const bough = new THREE.Mesh(
+        this.g(new THREE.ConeGeometry(tierRadii[t], 1.68 - t * 0.12, 7)),
         t % 2 === 0 ? this.mPineDeep : this.mPineMid,
       );
-      cone.position.set(-side * 1.15, 2.0 + t * 0.95, 1.5);
-      g.add(cone);
+      bough.position.set(-side * 1.15, 2.0 + t * 0.96, 1.5);
+      bough.rotation.y = t * 0.48;
+      g.add(bough);
     }
+    const pineSnowTip = new THREE.Mesh(this.g(new THREE.ConeGeometry(0.45, 0.68, 7)), this.mSnow);
+    pineSnowTip.position.set(-side * 1.15, 5.45, 1.5);
+    g.add(pineSnowTip);
 
     // Medieval Stone Torch Brazier lighting the mountain switchback!
-    const brazierBase = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.32, 0.46, 1.45, 6)), this.mStoneBrick);
-    brazierBase.position.set(-side * 2.1, 0.72, -1.6);
-    const bowl = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.48, 0.28, 0.36, 8)), this.mIronDark);
-    bowl.position.set(-side * 2.1, 1.58, -1.6);
-    const flame = new THREE.Mesh(this.g(new THREE.OctahedronGeometry(0.34, 0)), this.mFlameGlow);
-    flame.scale.set(0.85, 1.45, 0.85);
-    flame.position.set(-side * 2.1, 1.98, -1.6);
-    g.add(brazierBase, bowl, flame);
+    const brazierBase = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.34, 0.48, 1.5, 6)), this.mStoneBrick);
+    brazierBase.position.set(-side * 2.1, 0.75, -1.6);
+    const bowl = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.52, 0.3, 0.38, 8)), this.mIronDark);
+    bowl.position.set(-side * 2.1, 1.62, -1.6);
+    const flameOuter = new THREE.Mesh(this.g(new THREE.OctahedronGeometry(0.38, 0)), this.mLanternRed);
+    flameOuter.scale.set(0.9, 1.48, 0.9);
+    flameOuter.position.set(-side * 2.1, 2.04, -1.6);
+    const flameInner = new THREE.Mesh(this.g(new THREE.OctahedronGeometry(0.24, 0)), this.mFlameGlow);
+    flameInner.scale.set(0.85, 1.35, 0.85);
+    flameInner.position.set(-side * 2.1, 2.0, -1.6);
+    g.add(brazierBase, bowl, flameOuter, flameInner);
 
     let waterfallTex: THREE.CanvasTexture | undefined;
     if (withWaterfall) {
@@ -1283,10 +1405,10 @@ export class ScenerySculptor {
       wf.position.set(side * 1.45, 5.4, 0.65);
       wf.rotation.y = side === -1 ? 0.56 : -0.56;
       // Frothy Cartoon Mist Cloud Cluster at waterfall base!
-      for (let m = 0; m < 3; m++) {
-        const foam = new THREE.Mesh(this.g(new THREE.IcosahedronGeometry(1.15 - m * 0.15, 1)), this.mCloudWhite);
-        foam.scale.set(1.35, 0.68, 1.2);
-        foam.position.set(side * (0.95 + m * 0.6), 0.35 + (m % 2) * 0.22, 0.8 + (m - 1) * 0.55);
+      for (let m = 0; m < 4; m++) {
+        const foam = new THREE.Mesh(this.g(new THREE.IcosahedronGeometry(1.18 - m * 0.14, 1)), this.mCloudWhite);
+        foam.scale.set(1.35, 0.72, 1.2);
+        foam.position.set(side * (0.85 + m * 0.52), 0.35 + (m % 2) * 0.25, 0.8 + (m - 1.5) * 0.52);
         g.add(foam);
       }
       g.add(wf);
@@ -1296,7 +1418,7 @@ export class ScenerySculptor {
   }
 
   /**
-   * 6. CLASH ROYALE MOUNTAIN GORGE OUTCROP + CARTOON CLOUD PUFFS + CRIMSON WIND BANNER
+   * 6. CLASH ROYALE MOUNTAIN GORGE OUTCROP + FLUFFY 5-PUFF CARTOON CLOUDS + CRIMSON WIND BANNER
    */
   private buildGorgeCloudOutcrop(side: -1 | 1): { group: THREE.Group; swayPart: THREE.Object3D } {
     const g = new THREE.Group();
@@ -1304,42 +1426,90 @@ export class ScenerySculptor {
     rock.scale.set(1.2, 1.45, 1.1);
     rock.position.set(side * 1.35, -1.6, 0);
 
-    // Puffy Stylized Cartoon Cloud Sea Cluster drifting below the cliff!
-    const c1 = new THREE.Mesh(this.g(new THREE.IcosahedronGeometry(2.5, 1)), this.mCloudWhite);
-    c1.scale.set(1.75, 0.62, 1.4);
-    c1.position.set(side * 5.2, -3.1, 0.4);
-    const c2 = new THREE.Mesh(this.g(new THREE.IcosahedronGeometry(1.9, 1)), this.mCloudWhite);
-    c2.scale.set(1.55, 0.58, 1.35);
-    c2.position.set(side * 8.4, -3.8, -1.1);
+    // Sculpted 5-Puff Storybook Cartoon Cloud Bank drifting below the cliff!
+    const cloudPuffs: [number, number, number, number][] = [
+      [side * 4.8, -2.9, 0.4, 2.05],
+      [side * 6.5, -2.5, -0.3, 1.75],
+      [side * 3.8, -3.2, -0.8, 1.5],
+      [side * 8.2, -3.3, 0.5, 1.6],
+      [side * 6.2, -3.1, 1.4, 1.45],
+    ];
+    for (const [cx, cy, cz, r] of cloudPuffs) {
+      const puff = new THREE.Mesh(this.g(new THREE.IcosahedronGeometry(r, 1)), this.mCloudWhite);
+      puff.scale.set(1.25, 0.78, 1.15);
+      puff.position.set(cx, cy, cz);
+      g.add(puff);
+    }
 
     const { poleGroup, flag } = this.buildRoyalBannerPole(true);
     poleGroup.position.set(-side * 0.45, 0, 0);
     poleGroup.rotation.y = side === 1 ? Math.PI - 0.3 : 0.3;
 
-    g.add(rock, c1, c2, poleGroup);
+    g.add(rock, poleGroup);
     return { group: g, swayPart: flag };
   }
 
   /**
-   * 7. CLASH ROYALE ELECTRO VALLEY ARCANE TESLA MONOLITH (Orbital)
+   * 7. CLASH ROYALE ELECTRO VALLEY ARCANE TESLA TOWER (Orbital — 100% Unified Cartoon Craft!)
    */
   private buildOrbitalMonolith(): { group: THREE.Group; rotor: THREE.Object3D } {
     const g = new THREE.Group();
-    const base = new THREE.Mesh(this.g(new THREE.CylinderGeometry(1.08, 1.45, 1.25, 6)), this.mStoneBrick);
-    base.position.y = 0.62;
-    const collar = new THREE.Mesh(this.g(new THREE.TorusGeometry(1.12, 0.14, 6, 6).rotateX(Math.PI / 2)), this.mGoldTrim);
-    collar.position.y = 1.25;
-    const spire = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.36, 0.78, 6.2, 6)), this.mOrbitalDark);
-    spire.position.y = 4.25;
-    const ring = new THREE.Mesh(this.g(new THREE.TorusGeometry(1.42, 0.15, 8, 20)), this.mGoldTrim);
-    ring.position.y = 5.5;
-    const innerRing = new THREE.Mesh(this.g(new THREE.TorusGeometry(1.05, 0.08, 6, 16)), this.mOrbitalGlow);
+
+    // Stepped Ashlar Stone & Royal Cobalt Pedestal
+    const plinth = new THREE.Mesh(this.g(new THREE.CylinderGeometry(1.22, 1.62, 1.15, 8)), this.mStoneBrick);
+    plinth.position.y = 0.58;
+    const baseGold = new THREE.Mesh(this.g(new THREE.TorusGeometry(1.24, 0.16, 6, 8).rotateX(Math.PI / 2)), this.mGoldTrim);
+    baseGold.position.y = 1.18;
+
+    // Armored Royal-Blue Fluted Tesla Column + 4 Corner Stone Buttresses
+    const shaft = new THREE.Mesh(this.g(new THREE.CylinderGeometry(0.56, 0.92, 4.4, 8)), this.mRoofBlueSlate);
+    shaft.position.y = 3.35;
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2 + Math.PI / 4;
+      const fin = new THREE.Mesh(this.g(new THREE.BoxGeometry(0.26, 2.8, 0.55)), this.mGoldTrim);
+      fin.position.set(Math.cos(ang) * 0.78, 2.55, Math.sin(ang) * 0.78);
+      fin.rotation.y = -ang;
+      g.add(fin);
+    }
+
+    // Triple Stacked Clash Royale Copper-Gold Tesla Coils!
+    for (let c = 0; c < 3; c++) {
+      const coil = new THREE.Mesh(
+        this.g(new THREE.TorusGeometry(0.95 - c * 0.1, 0.14, 8, 14).rotateX(Math.PI / 2)),
+        c === 1 ? this.mOrbitalGlow : this.mGoldTrim,
+      );
+      coil.position.y = 3.6 + c * 0.68;
+      g.add(coil);
+    }
+
+    // Twin Flanking Arcane Lightning Conductor Prongs
+    for (const px of [-0.92, 0.92]) {
+      const prong = new THREE.Mesh(this.g(new THREE.ConeGeometry(0.18, 1.35, 6)), this.mGoldTrim);
+      prong.position.set(px, 5.45, 0);
+      prong.rotation.z = px < 0 ? 0.25 : -0.25;
+      g.add(prong);
+    }
+
+    // Spinning Gilded Astrolabe Halo + Hovering Sapphire Arcane Crystal Core!
+    const rotor = new THREE.Group();
+    rotor.position.y = 6.25;
+    const outerRing = new THREE.Mesh(this.g(new THREE.TorusGeometry(1.48, 0.16, 8, 20)), this.mGoldTrim);
+    const innerRing = new THREE.Mesh(this.g(new THREE.TorusGeometry(1.08, 0.09, 6, 16)), this.mOrbitalGlow);
     innerRing.rotation.x = Math.PI / 2;
-    ring.add(innerRing);
-    const gem = new THREE.Mesh(this.g(new THREE.OctahedronGeometry(0.68, 0)), this.mOrbitalGlow);
-    gem.position.y = 5.5;
-    g.add(base, collar, spire, ring, gem);
-    return { group: g, rotor: ring };
+    for (let s = 0; s < 4; s++) {
+      const ang = (s * Math.PI) / 2;
+      const stud = new THREE.Mesh(this.g(new THREE.OctahedronGeometry(0.24, 0)), this.mOrbitalGlow);
+      stud.position.set(Math.cos(ang) * 1.48, Math.sin(ang) * 1.48, 0);
+      rotor.add(stud);
+    }
+    rotor.add(outerRing, innerRing);
+
+    const gem = new THREE.Mesh(this.g(new THREE.OctahedronGeometry(0.76, 0)), this.mOrbitalGlow);
+    gem.scale.set(0.85, 1.38, 0.85);
+    gem.position.y = 6.25;
+
+    g.add(plinth, baseGold, shaft, rotor, gem);
+    return { group: g, rotor };
   }
 
   /**
