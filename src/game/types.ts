@@ -2,7 +2,7 @@ export type GamePhase = 'title' | 'playing' | 'paused' | 'draft' | 'gameover';
 
 export type Language = 'zh' | 'en';
 
-export type BiomeId = 'harbor' | 'foundry' | 'orbital';
+export type BiomeId = 'meadow' | 'village' | 'mountain' | 'harbor' | 'orbital' | 'foundry';
 
 export type WeaponId =
   | 'blue_falcon'
@@ -54,6 +54,7 @@ export interface SettingsState {
   muted: boolean;
   volume: number;
   screenShake: boolean;
+  startingBiome?: BiomeId;
 }
 
 export interface RunRecord {
@@ -74,6 +75,9 @@ export interface LeaderboardEntry {
   score: number;
   bosses: number;
   distance: number;
+  biome?: BiomeId;
+  weaponId?: WeaponId;
+  timestamp?: number;
   isPlayer?: boolean;
 }
 
@@ -85,6 +89,7 @@ export interface PlayerProfile {
   personalBest: number;
   baseUpgrades: BaseUpgrades;
   history: RunRecord[];
+  hallOfFame: LeaderboardEntry[];
   settings: SettingsState;
 }
 
@@ -136,6 +141,7 @@ export interface EnemyEntity {
 export interface EnemyHazard {
   id: number;
   kind: 'mortar' | 'orb';
+  style?: 'plasma' | 'boulder';
   x: number;
   z: number;
   vx: number;
@@ -415,6 +421,8 @@ export interface GameSimulation {
   counterWarnSide: 'left' | 'right' | null;
   counterWarnTimer: number;
   // Progression & Spawners
+  startBiomeIndex: number;
+  stageHazardTimer: number;
   bossesDefeated: number;
   nextBossDistance: number;
   bossWarningTimer: number;

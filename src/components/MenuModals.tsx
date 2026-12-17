@@ -19,6 +19,7 @@ interface MenuModalsProps {
   profile: PlayerProfile;
   leaderboard: LeaderboardEntry[];
   onClose: () => void;
+  onOpenCallsign: () => void;
   onBuyUpgrade: (key: BaseUpgradeKey) => void;
   onUpdateSettings: (patch: Partial<SettingsState>) => void;
   onUpdateCallsign: (name: string) => void;
@@ -29,6 +30,7 @@ export const MenuModals: React.FC<MenuModalsProps> = ({
   profile,
   leaderboard,
   onClose,
+  onOpenCallsign,
   onBuyUpgrade,
   onUpdateSettings,
   onUpdateCallsign,
@@ -178,11 +180,20 @@ export const MenuModals: React.FC<MenuModalsProps> = ({
                       : dict.notRankedYet}
                   </div>
                 </div>
-                <span className="text-xs font-mono-num font-bold text-sky-200">
-                  {profile.settings.language === 'zh'
-                    ? `${profile.runsCompleted} 场出击`
-                    : `${profile.runsCompleted} runs`}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs font-mono-num font-bold text-sky-200">
+                    {profile.settings.language === 'zh'
+                      ? `${profile.runsCompleted} 场出击`
+                      : `${profile.runsCompleted} runs`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onOpenCallsign}
+                    className="px-2.5 py-1 rounded-lg royal-btn-slate text-[11px] font-black text-sky-100 cursor-pointer"
+                  >
+                    {profile.settings.language === 'zh' ? '改代号' : 'Name'}
+                  </button>
+                </div>
               </div>
 
               {leaderboard.length === 0 ? (
@@ -207,7 +218,7 @@ export const MenuModals: React.FC<MenuModalsProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-7 flex items-center justify-center font-mono-num font-black">
+                        <span className="w-7 flex items-center justify-center font-mono-num font-black shrink-0">
                           {idx === 0 ? (
                             <RoyalCrownSvg color="#FACC15" className="w-6 h-5" />
                           ) : idx === 1 ? (
@@ -220,12 +231,13 @@ export const MenuModals: React.FC<MenuModalsProps> = ({
                         </span>
                         <div className="min-w-0">
                           <div className="truncate">{entry.name}</div>
-                          <div className="text-[11px] font-mono-num text-sky-300/80">
+                          <div className="text-[11px] font-mono-num text-sky-300/85 truncate">
+                            {entry.biome ? `${dict.biomes[entry.biome]} · ` : ''}
                             Boss ×{entry.bosses} · {entry.distance}m
                           </div>
                         </div>
                       </div>
-                      <span className="font-mono-num font-black text-amber-300">
+                      <span className="font-mono-num font-black text-amber-300 shrink-0 pl-2">
                         {entry.score.toLocaleString()}
                       </span>
                     </div>

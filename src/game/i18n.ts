@@ -87,7 +87,11 @@ export interface Dictionary {
   emptyBoardHint: string;
   yourRank: string;
   notRankedYet: string;
+  selectRouteLabel: string;
+  hallRecordedBadge: (rank: number) => string;
+  viewHallOfFame: string;
   biomes: Record<BiomeId, string>;
+  biomeRoutes: Record<BiomeId, { short: string; style: string; modifier: string }>;
   weapons: Record<WeaponId, { name: string; role: string }>;
   bosses: Record<BossArchetype, string>;
   gateLabels: Record<GateKind, string>;
@@ -183,10 +187,24 @@ const ZH: Dictionary = {
   emptyBoardHint: '完成一场战术突围，写下你的首条最高战绩纪录！',
   yourRank: '历史最高分',
   notRankedYet: '尚无纪录',
+  selectRouteLabel: '选择首发战区路线',
+  hallRecordedBadge: (rank) => `已收录荣耀榜 · 第 ${rank} 名`,
+  viewHallOfFame: '荣耀榜',
   biomes: {
+    meadow: '青禾田野',
+    village: '桃源古村',
+    mountain: '云崖盘山',
     harbor: '天空要塞',
     foundry: '熔金反应堆',
     orbital: '星环轨道',
+  },
+  biomeRoutes: {
+    meadow: { short: '田野', style: '黄金花海S弯', modifier: '山风顺风 · 弹速+20%' },
+    village: { short: '古村', style: '青石溪畔曲道', modifier: '福灯祈愿 · 逆转回能' },
+    mountain: { short: '盘山', style: '险峻发卡山路', modifier: '落石警报 · 赏金+20%' },
+    harbor: { short: '要塞', style: '皇家云端天桥', modifier: '能量导轨 · 超频延展' },
+    foundry: { short: '熔炉', style: '熔金高架', modifier: '过载热能 · 赏金+15%' },
+    orbital: { short: '星环', style: '星际螺旋轨道', modifier: '星环高倍 · 得分+25%' },
   },
   weapons: {
     blue_falcon: { name: '蓝隼步枪', role: '均衡高速脉冲连射' },
@@ -238,8 +256,8 @@ const ZH: Dictionary = {
       body: '四尊巨型 Boss 各具专属横扫光束与迫击炮齐射；血量降至 50% 触发二阶段狂暴！Boss 装甲具备防秒杀力场，唯有瞄准开启的金色核心才能打出 1.65× 破甲爆发！',
     },
     {
-      title: '05. 轨道支援轰炸',
-      body: '右下角充能达 100% 时按 Space 或点击按钮呼叫空中星际战机地毯式轰炸，清扫敌群、消除反击能量球并缓解两路压力。',
+      title: '05. 五大曲折地貌路线与战区特效',
+      body: '告别单调直线！可在首页自由选择从青禾田野（山风加速）、桃源古村（福灯回能）、云崖盘山（发卡山路+落石赏金）、天空要塞（超频延展）或星环轨道（+25%冲榜加分）出发，每击败 Boss 自动驶入下一处风貌！',
     },
   ],
   draftCardText: (card) => {
@@ -359,10 +377,24 @@ const EN: Dictionary = {
   emptyBoardHint: 'Complete a tactical run to record your highest score on this device!',
   yourRank: 'Personal Best',
   notRankedYet: 'No runs yet',
+  selectRouteLabel: 'Select Starting Route',
+  hallRecordedBadge: (rank) => `Hall of Fame · Ranked #${rank}`,
+  viewHallOfFame: 'Hall of Fame',
   biomes: {
+    meadow: 'Emerald Fields',
+    village: 'Blossom Village',
+    mountain: 'Cloudpeak Pass',
     harbor: 'Sky Citadel',
     foundry: 'Solar Reactor',
-    orbital: 'Starlight Arena',
+    orbital: 'Starlight Ring',
+  },
+  biomeRoutes: {
+    meadow: { short: 'Fields', style: 'Golden S-Lane', modifier: 'Tailwind · +20% Shot Speed' },
+    village: { short: 'Village', style: 'Cobble Creek', modifier: 'Lantern Blessing · Flip Regen' },
+    mountain: { short: 'Mountain', style: 'Switchback Cliff', modifier: 'Rockfall · +20% Bounty' },
+    harbor: { short: 'Citadel', style: 'Royal Skybridge', modifier: 'Rail Boost · +0.5s Overdrive' },
+    foundry: { short: 'Reactor', style: 'Forge Deck', modifier: 'Thermal · +15% Bounty' },
+    orbital: { short: 'Orbital', style: 'Helix Track', modifier: 'Starlight · +25% Score' },
   },
   weapons: {
     blue_falcon: { name: 'Blue Falcon', role: 'Balanced pulse rifle' },

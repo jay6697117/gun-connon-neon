@@ -8,6 +8,7 @@ import {
   WEAPONS,
 } from '../game/config';
 import { getDict } from '../game/i18n';
+import { ROAD_CURVE_PROFILES, sampleRoadTransform } from '../game/roadCurve';
 import {
   BiomeId,
   BossEntity,
@@ -21,6 +22,12 @@ import {
   WeaponId,
 } from '../game/types';
 import { BossRig, CaptainRig, SculptAssetRegistry, SquadRig } from './modelSculptor';
+import {
+  BiomeTexturePack,
+  createBiomeTexturePacks,
+  SceneryPropSlot,
+  ScenerySculptor,
+} from './scenerySculptor';
 
 // Reusable module-scope math scratch objects (Zero GC inside render loop)
 const _mat4 = new THREE.Matrix4();
@@ -76,6 +83,10 @@ interface HazardVisual {
 const MAX_PROJECTILES = 240;
 const MAX_PARTICLES = 260;
 const MAX_SHOCKWAVES = 20;
+const MAX_AMBIENT_MOTES = 72;
+const ROAD_SEGMENTS = 50;
+const ROAD_Z_NEAR = 16;
+const ROAD_Z_FAR = -138;
 
 function detectSoftwareGl(): boolean {
   try {
@@ -90,113 +101,6 @@ function detectSoftwareGl(): boolean {
   } catch {
     return true;
   }
-}
-
-function createRoadTexture(maxAniso: number): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 1024;
-  const ctx = c.getContext('2d')!;
-
-  const baseGrad = ctx.createLinearGradient(0, 0, c.width, 0);
-  baseGrad.addColorStop(0, '#1e3a6e');
-  baseGrad.addColorStop(0.18, '#284a87');
-  baseGrad.addColorStop(0.5, '#335ca3');
-  baseGrad.addColorStop(0.82, '#284a87');
-  baseGrad.addColorStop(1, '#1e3a6e');
-  ctx.fillStyle = baseGrad;
-  ctx.fillRect(0, 0, c.width, c.height);
-
-  for (let y = 0; y < c.height; y += 128) {
-    ctx.fillStyle = 'rgba(7, 18, 43, 0.55)';
-    ctx.fillRect(28, y, c.width - 56, 5);
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.24)';
-    ctx.fillRect(28, y + 5, c.width - 56, 3);
-
-    const drawChevron = (cx: number, cy: number) => {
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
-      ctx.lineWidth = 6;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx - 34, cy + 16);
-      ctx.lineTo(cx, cy - 12);
-      ctx.lineTo(cx + 34, cy + 16);
-      ctx.stroke();
-    };
-    drawChevron(134, y + 66);
-    drawChevron(378, y + 66);
-  }
-
-  ctx.fillStyle = '#07122b';
-  ctx.fillRect(0, 0, 34, c.height);
-  ctx.fillRect(c.width - 34, 0, 34, c.height);
-
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(6, 0, 16, c.height);
-  ctx.fillRect(c.width - 22, 0, 16, c.height);
-
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillRect(24, 0, 6, c.height);
-  ctx.fillRect(c.width - 30, 0, 6, c.height);
-
-  ctx.fillStyle = 'rgba(7, 18, 43, 0.65)';
-  ctx.fillRect(c.width / 2 - 12, 0, 24, c.height);
-  for (let y = 18; y < c.height; y += 128) {
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(c.width / 2 - 7, y, 14, 76);
-    ctx.fillStyle = '#e0f2fe';
-    ctx.fillRect(c.width / 2 - 3, y + 6, 6, 64);
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 5.5);
-  tex.anisotropy = maxAniso;
-  return tex;
-}
-
-function createHazardRailTexture(maxAniso: number): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 64;
-  const ctx = c.getContext('2d')!;
-
-  ctx.fillStyle = '#173775';
-  ctx.fillRect(0, 0, c.width, c.height);
-
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(0, 0, c.width, 14);
-  ctx.fillStyle = '#fef08a';
-  ctx.fillRect(0, 2, c.width, 4);
-  ctx.fillStyle = '#07122b';
-  ctx.fillRect(0, 14, c.width, 4);
-  ctx.fillRect(0, 50, c.width, 4);
-  ctx.fillStyle = '#d97706';
-  ctx.fillRect(0, 54, c.width, 10);
-
-  for (let x = 14; x < c.width; x += 64) {
-    ctx.fillStyle = '#07122b';
-    ctx.beginPath();
-    ctx.roundRect(x - 3, 22, 42, 22, 6);
-    ctx.fill();
-    ctx.fillStyle = '#38bdf8';
-    ctx.beginPath();
-    ctx.roundRect(x, 25, 36, 16, 4);
-    ctx.fill();
-    ctx.fillStyle = '#e0f2fe';
-    ctx.fillRect(x + 4, 27, 28, 4);
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(22, 1);
-  tex.anisotropy = maxAniso;
-  return tex;
 }
 
 function createContactShadowTexture(): THREE.CanvasTexture {
@@ -269,16 +173,38 @@ export class BattlefieldEngine {
   private sunLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
   private rimLight: THREE.DirectionalLight;
+  private biomeTextures: Record<BiomeId, BiomeTexturePack>;
   private roadTex: THREE.CanvasTexture;
   private railTex: THREE.CanvasTexture;
+  private terrainTex: THREE.CanvasTexture;
   private shadowTex: THREE.CanvasTexture;
   private meBadgeTex: THREE.CanvasTexture;
   private sculptor: SculptAssetRegistry;
+  private scenerySculptor: ScenerySculptor;
   private roadMat: THREE.MeshStandardMaterial;
+  private curbMat: THREE.MeshStandardMaterial;
+  private terrainMat: THREE.MeshStandardMaterial;
   private railAccentMat: THREE.MeshStandardMaterial;
-  private currentBiome: BiomeId = 'harbor';
-  private pylonCrystals: THREE.Object3D[] = [];
+  private currentBiome: BiomeId = 'meadow';
   private sectorArches: THREE.Group[] = [];
+  private biomeScenery: Record<BiomeId, SceneryPropSlot[]>;
+  private lastCurveDist = -9999;
+  private lastCurveBiome: BiomeId | '' = '';
+
+  // Dynamic Curved Ribbon Meshes
+  private roadRibbonGeo!: THREE.BufferGeometry;
+  private leftCurbGeo!: THREE.BufferGeometry;
+  private rightCurbGeo!: THREE.BufferGeometry;
+  private leftSkirtGeo!: THREE.BufferGeometry;
+  private rightSkirtGeo!: THREE.BufferGeometry;
+  private leftSkirtMesh!: THREE.Mesh;
+  private rightSkirtMesh!: THREE.Mesh;
+  private boulderGeo: THREE.BufferGeometry;
+  private boulderMat: THREE.MeshStandardMaterial;
+
+  // Ambient Drifting Biome Motes (Petals, Pollen, Mountain Mist, Starlight)
+  private ambientInstanced: THREE.InstancedMesh;
+  private ambientSeeds: { x: number; y: number; z: number; phase: number; speed: number }[] = [];
 
   // Hero Captain
   private captainRig: CaptainRig;
@@ -404,18 +330,27 @@ export class BattlefieldEngine {
     this.rimLight.position.set(-14, 12, -26);
     this.scene.add(this.rimLight);
 
-    // Procedural Textures & 3D Model Sculptor Registry
-    this.roadTex = createRoadTexture(this.maxAniso);
-    this.railTex = createHazardRailTexture(this.maxAniso);
+    // Procedural Textures & 3D Model Sculptor Registries
+    this.biomeTextures = createBiomeTexturePacks(this.maxAniso);
+    this.roadTex = this.biomeTextures.meadow.road;
+    this.railTex = this.biomeTextures.meadow.curb;
+    this.terrainTex = this.biomeTextures.meadow.terrain;
     this.shadowTex = createContactShadowTexture();
     this.meBadgeTex = createMeBadgeTexture();
     this.sculptor = new SculptAssetRegistry(this.shadowTex);
+    this.scenerySculptor = new ScenerySculptor();
 
-    // Shared Hazard Assets (Mortar Rings & Enemy Plasma Orbs)
+    // Shared Hazard Assets (Mortar Rings, Tumbling Cliff Boulders & Enemy Plasma Orbs)
     this.mortarRingGeo = new THREE.RingGeometry(0.84, 1.0, 28).rotateX(-Math.PI / 2);
     this.mortarFillGeo = new THREE.CircleGeometry(1.0, 24).rotateX(-Math.PI / 2);
     this.mortarShellGeo = new THREE.SphereGeometry(0.32, 10, 10);
     this.mortarShellMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    this.boulderGeo = new THREE.DodecahedronGeometry(0.76, 0);
+    this.boulderMat = new THREE.MeshStandardMaterial({
+      color: 0x78716c,
+      roughness: 0.9,
+      metalness: 0.08,
+    });
     this.orbCoreGeo = new THREE.OctahedronGeometry(0.38, 1);
     this.orbRingGeo = new THREE.TorusGeometry(0.56, 0.06, 6, 16);
     this.orbCoreMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
@@ -424,17 +359,31 @@ export class BattlefieldEngine {
       this.mortarRingGeo,
       this.mortarFillGeo,
       this.mortarShellGeo,
+      this.boulderGeo,
       this.orbCoreGeo,
       this.orbRingGeo,
     );
-    this.sharedMats.push(this.mortarShellMat, this.orbCoreMat, this.orbRingMat);
+    this.sharedMats.push(this.mortarShellMat, this.boulderMat, this.orbCoreMat, this.orbRingMat);
 
-    // Build Futuristic Royal-Tech Sky-Bridge + Pylons + Scrolling Sector Arches
+    // Build Dynamic Curving 3D Road, Curbs, Terraced Pastoral Terrain & Biome Landmarks
     this.roadMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: this.roadTex,
-      roughness: 0.46,
-      metalness: 0.24,
+      roughness: 0.62,
+      metalness: 0.12,
+    });
+    this.curbMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: this.railTex,
+      roughness: 0.64,
+      metalness: 0.14,
+    });
+    this.terrainMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: this.terrainTex,
+      roughness: 0.86,
+      metalness: 0.04,
+      side: THREE.DoubleSide,
     });
     this.railAccentMat = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
@@ -443,7 +392,40 @@ export class BattlefieldEngine {
       roughness: 0.24,
       metalness: 0.56,
     });
-    this.buildBridge();
+    this.buildCurvedWorld();
+    this.biomeScenery = this.scenerySculptor.buildAllBiomeScenery(ROAD_HALF_WIDTH);
+    for (const biomeKey of Object.keys(this.biomeScenery) as BiomeId[]) {
+      for (const slot of this.biomeScenery[biomeKey]) {
+        slot.group.visible = biomeKey === this.currentBiome;
+        this.scene.add(slot.group);
+      }
+    }
+
+    // Ambient Drifting Biome Motes (Delicate Petals, Golden Pollen, Alpine Mist, Starlight)
+    const moteGeo = new THREE.CircleGeometry(0.12, 5);
+    const moteMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.sharedGeos.push(moteGeo);
+    this.sharedMats.push(moteMat);
+    this.ambientInstanced = new THREE.InstancedMesh(moteGeo, moteMat, MAX_AMBIENT_MOTES);
+    this.ambientInstanced.frustumCulled = false;
+    for (let i = 0; i < MAX_AMBIENT_MOTES; i++) {
+      this.ambientSeeds.push({
+        x: (Math.random() - 0.5) * 20,
+        y: 0.8 + Math.random() * 6.5,
+        z: -4 - Math.random() * 68,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.7 + Math.random() * 0.9,
+      });
+    }
+    this.scene.add(this.ambientInstanced);
+    this.applyBiomeTheme('meadow', true);
+    this.updateCurvedWorldGeometry(0, 'meadow');
 
     // Lane Breach / Counter-Barrage Deck Overlays
     const laneGeo = new THREE.PlaneGeometry(ROAD_HALF_WIDTH - 0.3, 64);
@@ -583,92 +565,183 @@ export class BattlefieldEngine {
     this.renderer.setSize(w, h, false);
   }
 
-  private buildBridge(): void {
-    const deckLen = 156;
-    const centerZ = -62;
-    this.roadTex.repeat.set(1, 9.0);
-    this.railTex.repeat.set(36, 1);
+  private createRibbonBuffer(zSegs: number, xCols: number): THREE.BufferGeometry {
+    const vertsPerRow = xCols + 1;
+    const vertCount = (zSegs + 1) * vertsPerRow;
+    const positions = new Float32Array(vertCount * 3);
+    const uvs = new Float32Array(vertCount * 2);
+    const indices: number[] = [];
 
-    const deckGeo = new THREE.PlaneGeometry(ROAD_HALF_WIDTH * 2, deckLen);
-    deckGeo.rotateX(-Math.PI / 2);
-    const deck = new THREE.Mesh(deckGeo, this.roadMat);
-    deck.position.set(0, 0, centerZ);
-    deck.receiveShadow = true;
-    this.scene.add(deck);
+    for (let iz = 0; iz <= zSegs; iz++) {
+      const v = iz / zSegs;
+      for (let ix = 0; ix <= xCols; ix++) {
+        const u = ix / xCols;
+        const idx = iz * vertsPerRow + ix;
+        uvs[idx * 2] = u;
+        uvs[idx * 2 + 1] = 1 - v;
+      }
+    }
+    for (let iz = 0; iz < zSegs; iz++) {
+      for (let ix = 0; ix < xCols; ix++) {
+        const a = iz * vertsPerRow + ix;
+        const b = a + 1;
+        const c = a + vertsPerRow;
+        const d = c + 1;
+        // Counter-clockwise when viewed from +Y so front-face normals point straight UP (+Y)
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    return geo;
+  }
 
-    const slabGeo = new THREE.BoxGeometry(ROAD_HALF_WIDTH * 2 + 1.2, 0.95, deckLen);
-    const slabMat = new THREE.MeshStandardMaterial({
-      color: 0x162033,
-      roughness: 0.72,
-      metalness: 0.45,
-    });
-    const slab = new THREE.Mesh(slabGeo, slabMat);
-    slab.position.set(0, -0.5, centerZ);
-    this.scene.add(slab);
+  private buildCurvedWorld(): void {
+    // 1. Dynamic Curving Main Road Deck
+    this.roadRibbonGeo = this.createRibbonBuffer(ROAD_SEGMENTS, 2);
+    const roadMesh = new THREE.Mesh(this.roadRibbonGeo, this.roadMat);
+    roadMesh.receiveShadow = true;
+    roadMesh.frustumCulled = false;
+    this.scene.add(roadMesh);
 
-    const curbGeo = new THREE.BoxGeometry(0.58, 0.64, deckLen);
-    const curbMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: this.railTex,
-      roughness: 0.55,
-      metalness: 0.2,
-    });
-    const leftCurb = new THREE.Mesh(curbGeo, curbMat);
-    leftCurb.position.set(-ROAD_HALF_WIDTH - 0.29, 0.31, centerZ);
-    leftCurb.receiveShadow = true;
-    const rightCurb = new THREE.Mesh(curbGeo, curbMat);
-    rightCurb.position.set(ROAD_HALF_WIDTH + 0.29, 0.31, centerZ);
-    rightCurb.receiveShadow = true;
+    // 2. Dynamic Curving Left & Right Curbs / Fences / Parapets
+    this.leftCurbGeo = this.createRibbonBuffer(ROAD_SEGMENTS, 2);
+    this.rightCurbGeo = this.createRibbonBuffer(ROAD_SEGMENTS, 2);
+    const leftCurb = new THREE.Mesh(this.leftCurbGeo, this.curbMat);
+    const rightCurb = new THREE.Mesh(this.rightCurbGeo, this.curbMat);
+    leftCurb.frustumCulled = false;
+    rightCurb.frustumCulled = false;
     this.scene.add(leftCurb, rightCurb);
 
-    const railGeo = new THREE.BoxGeometry(0.14, 0.14, deckLen);
-    const leftRail = new THREE.Mesh(railGeo, this.railAccentMat);
-    leftRail.position.set(-ROAD_HALF_WIDTH - 0.29, 0.98, centerZ);
-    const rightRail = new THREE.Mesh(railGeo, this.railAccentMat);
-    rightRail.position.set(ROAD_HALF_WIDTH + 0.29, 0.98, centerZ);
-    this.scene.add(leftRail, rightRail);
+    // 3. Expansive Terraced Valley & Mountain Slope Skirts (Meadow / Village / Mountain)
+    this.leftSkirtGeo = this.createRibbonBuffer(ROAD_SEGMENTS, 5);
+    this.rightSkirtGeo = this.createRibbonBuffer(ROAD_SEGMENTS, 5);
+    this.leftSkirtMesh = new THREE.Mesh(this.leftSkirtGeo, this.terrainMat);
+    this.rightSkirtMesh = new THREE.Mesh(this.rightSkirtGeo, this.terrainMat);
+    this.leftSkirtMesh.frustumCulled = false;
+    this.rightSkirtMesh.frustumCulled = false;
+    this.scene.add(this.leftSkirtMesh, this.rightSkirtMesh);
 
-    const postGeo = new THREE.BoxGeometry(0.22, 0.52, 0.22);
-    const postMat = new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      roughness: 0.45,
-      metalness: 0.72,
-    });
-    const postsPerSide = 34;
-    const posts = new THREE.InstancedMesh(postGeo, postMat, postsPerSide * 2);
-    let idx = 0;
-    for (let i = 0; i < postsPerSide; i++) {
-      const z = 14 - i * 4.5;
-      _pos.set(-ROAD_HALF_WIDTH - 0.29, 0.74, z);
-      _quat.identity();
-      _scale.set(1, 1, 1);
-      _mat4.compose(_pos, _quat, _scale);
-      posts.setMatrixAt(idx++, _mat4);
-
-      _pos.set(ROAD_HALF_WIDTH + 0.29, 0.74, z);
-      _mat4.compose(_pos, _quat, _scale);
-      posts.setMatrixAt(idx++, _mat4);
-    }
-    posts.instanceMatrix.needsUpdate = true;
-    this.scene.add(posts);
-
-    const pylons = this.sculptor.createBridgePylons(ROAD_HALF_WIDTH, this.railAccentMat);
-    pylons.traverse((obj) => {
-      if (obj.name === 'pylonCrystal') {
-        this.pylonCrystals.push(obj);
-      }
-    });
-    this.scene.add(pylons);
-
-    // High-clearance scrolling Sector Arches for exhilarating speed & arena grandeur
+    // 4. Sculpted Royal-Tech Flanking Rib Towers (shown specifically in Sky Citadel 'harbor')
     this.sectorArches = this.sculptor.createSectorArches(ROAD_HALF_WIDTH, this.railAccentMat);
     for (let i = 0; i < this.sectorArches.length; i++) {
-      this.sectorArches[i].position.z = -18 - i * 36;
+      this.sectorArches[i].position.z = -18 - i * 34;
+      this.sectorArches[i].visible = false;
       this.scene.add(this.sectorArches[i]);
     }
 
-    this.sharedGeos.push(deckGeo, slabGeo, curbGeo, railGeo, postGeo);
-    this.sharedMats.push(slabMat, curbMat, postMat);
+    this.sharedGeos.push(
+      this.roadRibbonGeo,
+      this.leftCurbGeo,
+      this.rightCurbGeo,
+      this.leftSkirtGeo,
+      this.rightSkirtGeo,
+    );
+  }
+
+  private updateCurvedWorldGeometry(distance: number, biome: BiomeId): void {
+    if (Math.abs(distance - this.lastCurveDist) < 0.02 && biome === this.lastCurveBiome) {
+      return;
+    }
+    this.lastCurveDist = distance;
+    this.lastCurveBiome = biome;
+
+    const roadPos = this.roadRibbonGeo.attributes.position as THREE.BufferAttribute;
+    const lcPos = this.leftCurbGeo.attributes.position as THREE.BufferAttribute;
+    const rcPos = this.rightCurbGeo.attributes.position as THREE.BufferAttribute;
+    const lsPos = this.leftSkirtGeo.attributes.position as THREE.BufferAttribute;
+    const rsPos = this.rightSkirtGeo.attributes.position as THREE.BufferAttribute;
+
+    const showSkirt = biome === 'meadow' || biome === 'village' || biome === 'mountain' || biome === 'foundry';
+    this.leftSkirtMesh.visible = showSkirt;
+    this.rightSkirtMesh.visible = showSkirt;
+
+    const curbH = biome === 'meadow' ? 0.42 : biome === 'village' ? 0.48 : 0.62;
+    const curbW = 0.56;
+
+    for (let iz = 0; iz <= ROAD_SEGMENTS; iz++) {
+      const t = iz / ROAD_SEGMENTS;
+      const z = ROAD_Z_NEAR + (ROAD_Z_FAR - ROAD_Z_NEAR) * t;
+      const sample = sampleRoadTransform(z, distance, biome);
+      const cx = sample.offsetX;
+      const cy = sample.offsetY;
+      const worldS = distance - z;
+
+      // Main Road Deck (3 vertices across: left, center, right)
+      const rBase = iz * 3;
+      roadPos.setXYZ(rBase + 0, cx - ROAD_HALF_WIDTH, cy, z);
+      roadPos.setXYZ(rBase + 1, cx, cy + 0.02, z);
+      roadPos.setXYZ(rBase + 2, cx + ROAD_HALF_WIDTH, cy, z);
+
+      // Left Curb (outer -> top cap -> inner road lip, left-to-right so normals face +Y)
+      lcPos.setXYZ(rBase + 0, cx - ROAD_HALF_WIDTH - curbW, cy - 0.14, z);
+      lcPos.setXYZ(rBase + 1, cx - ROAD_HALF_WIDTH - curbW * 0.45, cy + curbH, z);
+      lcPos.setXYZ(rBase + 2, cx - ROAD_HALF_WIDTH, cy + 0.04, z);
+
+      // Right Curb (inner road lip -> top cap -> outer)
+      rcPos.setXYZ(rBase + 0, cx + ROAD_HALF_WIDTH, cy + 0.04, z);
+      rcPos.setXYZ(rBase + 1, cx + ROAD_HALF_WIDTH + curbW * 0.45, cy + curbH, z);
+      rcPos.setXYZ(rBase + 2, cx + ROAD_HALF_WIDTH + curbW, cy - 0.14, z);
+
+      // Sculpted Roadside Embankment Skirts (ordered left-to-right so normals always point UP toward sun,
+      // tapering down cleanly at outer edges so the panoramic mountain/pastoral vista shines behind!)
+      if (showSkirt) {
+        const sBase = iz * 6;
+        const skirtOffsets = [0, 2.2, 5.2, 9.2, 13.8, 19.2];
+        for (let k = 0; k < 6; k++) {
+          // Left skirt ordered outer->inner (k=0 is furthest left, k=5 meets left curb)
+          const lIdx = 5 - k;
+          const distOutL = skirtOffsets[lIdx];
+          const fracL = lIdx / 5;
+          const waveL = Math.sin(worldS * 0.06 + lIdx * 0.75) * 0.42;
+
+          // Right skirt ordered inner->outer (k=0 meets right curb, k=5 is furthest right)
+          const distOutR = skirtOffsets[k];
+          const fracR = k / 5;
+          const waveR = Math.cos(worldS * 0.055 + k * 0.8) * 0.42;
+
+          let ly = cy - 0.12;
+          let ry = cy - 0.12;
+          if (biome === 'meadow') {
+            // Sunlit pastoral shoulder rising gently then rolling softly into the distant golden valley
+            const profileL = [0, 0.32, 0.65, 0.45, -0.75, -2.8][lIdx];
+            const profileR = [0, 0.30, 0.58, 0.38, -0.82, -2.9][k];
+            ly += profileL + waveL * fracL;
+            ry += profileR + waveR * fracR;
+          } else if (biome === 'village') {
+            // Cozy cobbled-garden terrace on both banks sloping gently down toward the scenic river valley
+            const profileL = [0, 0.25, 0.45, 0.20, -0.95, -2.9][lIdx];
+            const profileR = [0, 0.18, 0.28, -0.15, -1.25, -3.1][k];
+            ly += profileL + waveL * 0.6 * fracL;
+            ry += profileR + waveR * 0.6 * fracR;
+          } else {
+            // Mountain Switchback: Left forms a rugged terraced granite cliff shelf; Right plunges into the cloud gorge!
+            const profileL = [0, 0.75, 1.95, 3.15, 2.25, -1.2][lIdx];
+            const profileR = [0, -0.45, -2.3, -5.6, -9.8, -14.5][k];
+            ly += profileL + Math.abs(waveL) * 0.9 * fracL;
+            ry += profileR + waveR * 0.5 * fracR;
+          }
+
+          lsPos.setXYZ(sBase + k, cx - ROAD_HALF_WIDTH - curbW - distOutL, ly, z);
+          rsPos.setXYZ(sBase + k, cx + ROAD_HALF_WIDTH + curbW + distOutR, ry, z);
+        }
+      }
+    }
+
+    roadPos.needsUpdate = true;
+    lcPos.needsUpdate = true;
+    rcPos.needsUpdate = true;
+    this.roadRibbonGeo.computeVertexNormals();
+    this.leftCurbGeo.computeVertexNormals();
+    this.rightCurbGeo.computeVertexNormals();
+    if (showSkirt) {
+      lsPos.needsUpdate = true;
+      rsPos.needsUpdate = true;
+      this.leftSkirtGeo.computeVertexNormals();
+      this.rightSkirtGeo.computeVertexNormals();
+    }
   }
 
   private initSquadPool(): void {
@@ -904,7 +977,10 @@ export class BattlefieldEngine {
       const fillMesh = new THREE.Mesh(this.mortarFillGeo, fillMat);
       fillMesh.position.y = 0.055;
       fillMesh.scale.setScalar(0.1);
-      const shellMesh = new THREE.Mesh(this.mortarShellGeo, this.mortarShellMat);
+      const shellMesh = new THREE.Mesh(
+        h.style === 'boulder' ? this.boulderGeo : this.mortarShellGeo,
+        h.style === 'boulder' ? this.boulderMat : this.mortarShellMat,
+      );
       shellMesh.position.y = 14;
       group.add(ring, fillMesh, shellMesh);
       this.scene.add(group);
@@ -958,21 +1034,21 @@ export class BattlefieldEngine {
     }
   }
 
-  private spawnShockwave(x: number, z: number, colorHex: number, maxScale = 4.5): void {
+  private spawnShockwave(x: number, z: number, colorHex: number, maxScale = 4.5, yOffset = 0): void {
     const slot = this.shockwaves.find((s) => !s.active) ?? this.shockwaves[0];
     slot.active = true;
     slot.maxLife = 0.38;
     slot.life = slot.maxLife;
     slot.maxScale = maxScale;
-    slot.mesh.position.set(x, 0.08, z);
+    slot.mesh.position.set(x, 0.08 + yOffset, z);
     slot.mesh.scale.setScalar(0.3);
     (slot.mesh.material as THREE.MeshBasicMaterial).color.setHex(colorHex);
     (slot.mesh.material as THREE.MeshBasicMaterial).opacity = 0.92;
     slot.mesh.visible = true;
   }
 
-  private applyBiomeTheme(biomeId: BiomeId): void {
-    if (this.currentBiome === biomeId) return;
+  private applyBiomeTheme(biomeId: BiomeId, force = false): void {
+    if (!force && this.currentBiome === biomeId) return;
     this.currentBiome = biomeId;
     const cfg = BIOMES.find((b) => b.id === biomeId) ?? BIOMES[0];
     if (this.scene.fog instanceof THREE.Fog) {
@@ -984,70 +1060,123 @@ export class BattlefieldEngine {
     this.hemiLight.groundColor.setHex(cfg.hemiGround);
     this.railAccentMat.color.setHex(cfg.railAccent);
     this.railAccentMat.emissive.setHex(cfg.railAccent);
+
+    const pack = this.biomeTextures[biomeId] ?? this.biomeTextures.meadow;
+    this.roadTex = pack.road;
+    this.railTex = pack.curb;
+    this.terrainTex = pack.terrain;
+    this.roadMat.map = this.roadTex;
+    this.roadMat.roughness = biomeId === 'harbor' || biomeId === 'orbital' ? 0.45 : 0.72;
+    this.roadMat.metalness = biomeId === 'harbor' || biomeId === 'orbital' ? 0.24 : 0.05;
+    this.roadMat.needsUpdate = true;
+
+    this.curbMat.map = this.railTex;
+    this.curbMat.needsUpdate = true;
+    this.terrainMat.map = this.terrainTex;
+    this.terrainMat.needsUpdate = true;
+
+    // Toggle biome-specific 3D roadside landmark sets
+    for (const key of Object.keys(this.biomeScenery) as BiomeId[]) {
+      const visible = key === biomeId;
+      for (const slot of this.biomeScenery[key]) {
+        slot.group.visible = visible;
+      }
+    }
+    const showRoyalArches = biomeId === 'harbor';
+    for (const arch of this.sectorArches) {
+      arch.visible = showRoyalArches;
+    }
+
+    // Tint ambient drifting motes (golden pollen / pink cherry petals / alpine mist / cyan starlight)
+    const moteColor =
+      biomeId === 'meadow'
+        ? 0xfef08a
+        : biomeId === 'village'
+          ? 0xf9a8d4
+          : biomeId === 'mountain'
+            ? 0xf1f5f9
+            : biomeId === 'orbital'
+              ? 0xc084fc
+              : 0x38bdf8;
+    for (let i = 0; i < MAX_AMBIENT_MOTES; i++) {
+      this.ambientInstanced.setColorAt(i, _color.setHex(moteColor));
+    }
+    if (this.ambientInstanced.instanceColor) {
+      this.ambientInstanced.instanceColor.needsUpdate = true;
+    }
   }
 
-  private consumeEvents(events: SimEvent[]): void {
+  private consumeEvents(events: SimEvent[], distance: number, biome: BiomeId): void {
+    const project = (x: number, z: number) => {
+      const rs = sampleRoadTransform(z, distance, biome);
+      return { wx: rs.offsetX + x, wy: rs.offsetY };
+    };
     for (const ev of events) {
+      const { wx, wy } = project(ev.x, ev.z);
       switch (ev.type) {
         case 'shot':
           this.muzzleTimer = 0.045;
           break;
         case 'gate_hit':
-          this.spawnParticles(ev.x, 1.5, ev.z, 3, 0xfacc15, 5);
+          this.spawnParticles(wx, wy + 1.5, ev.z, 3, 0xfacc15, 5);
           break;
         case 'gate_flip':
-          this.spawnParticles(ev.x, 1.8, ev.z, 18, 0x38bdf8, 10);
-          this.spawnShockwave(ev.x, ev.z, 0x38bdf8, 4.8);
+          this.spawnParticles(wx, wy + 1.8, ev.z, 18, 0x38bdf8, 10);
+          this.spawnShockwave(wx, ev.z, 0x38bdf8, 4.8, wy);
           break;
         case 'gate_pass':
-          this.spawnParticles(ev.x, 1.2, ev.z, 14, (ev.value ?? 1) > 0 ? 0x34d399 : 0xef4444, 8);
-          this.spawnShockwave(ev.x, ev.z, (ev.value ?? 1) > 0 ? 0x34d399 : 0xef4444, 3.6);
+          this.spawnParticles(wx, wy + 1.2, ev.z, 14, (ev.value ?? 1) > 0 ? 0x34d399 : 0xef4444, 8);
+          this.spawnShockwave(wx, ev.z, (ev.value ?? 1) > 0 ? 0x34d399 : 0xef4444, 3.6, wy);
           break;
         case 'enemy_hit':
-          this.spawnParticles(ev.x, 0.9, ev.z, 4, 0xfbbf24, 6);
+          this.spawnParticles(wx, wy + 0.9, ev.z, 4, 0xfbbf24, 6);
           break;
         case 'enemy_kill':
-          this.spawnParticles(ev.x, 0.9, ev.z, ev.heavy ? 20 : 11, ev.heavy ? 0xf59e0b : 0xf97316, 10);
-          if (ev.heavy) this.spawnShockwave(ev.x, ev.z, 0xf59e0b, 3.8);
+          this.spawnParticles(wx, wy + 0.9, ev.z, ev.heavy ? 20 : 11, ev.heavy ? 0xf59e0b : 0xf97316, 10);
+          if (ev.heavy) this.spawnShockwave(wx, ev.z, 0xf59e0b, 3.8, wy);
           break;
         case 'barrel_explode':
-          this.spawnParticles(ev.x, 1.0, ev.z, 28, 0xf97316, 14);
-          this.spawnShockwave(ev.x, ev.z, 0xf97316, 6.2);
+          this.spawnParticles(wx, wy + 1.0, ev.z, 28, 0xf97316, 14);
+          this.spawnShockwave(wx, ev.z, 0xf97316, 6.2, wy);
           break;
         case 'mortar_blast':
-          this.spawnParticles(ev.x, 0.5, ev.z, 18, 0xf97316, 11);
-          this.spawnShockwave(ev.x, ev.z, 0xef4444, 4.4);
+          this.spawnParticles(wx, wy + 0.5, ev.z, 18, 0xf97316, 11);
+          this.spawnShockwave(wx, ev.z, 0xef4444, 4.4, wy);
           break;
         case 'boss_enrage':
-          this.spawnParticles(ev.x, 3.5, ev.z, 36, 0xef4444, 15);
-          this.spawnShockwave(ev.x, ev.z, 0xef4444, 9.2);
-          this.spawnShockwave(ev.x, ev.z, 0xfacc15, 6.8);
+          this.spawnParticles(wx, wy + 3.5, ev.z, 36, 0xef4444, 15);
+          this.spawnShockwave(wx, ev.z, 0xef4444, 9.2, wy);
+          this.spawnShockwave(wx, ev.z, 0xfacc15, 6.8, wy);
           break;
         case 'boss_crit':
-          this.spawnParticles(ev.x, 3.2, ev.z + 1.2, 6, 0xfacc15, 8);
+          this.spawnParticles(wx, wy + 3.2, ev.z + 1.2, 6, 0xfacc15, 8);
           break;
         case 'boss_kill':
-          this.spawnParticles(ev.x, 3.0, ev.z, 44, 0xfacc15, 16);
-          this.spawnShockwave(ev.x, ev.z, 0xfacc15, 9.5);
+          this.spawnParticles(wx, wy + 3.0, ev.z, 44, 0xfacc15, 16);
+          this.spawnShockwave(wx, ev.z, 0xfacc15, 9.5, wy);
           break;
         case 'support_strike':
-        case 'airraid_strike':
-          this.spawnParticles(0, 1.2, -16, 32, 0x38bdf8, 15);
-          this.spawnShockwave(0, -16, 0x38bdf8, 9.0);
-          this.spawnShockwave(-2.4, -24, 0xf59e0b, 6.5);
-          this.spawnShockwave(2.4, -10, 0xf59e0b, 6.5);
+        case 'airraid_strike': {
+          const p1 = project(0, -16);
+          const p2 = project(-2.4, -24);
+          const p3 = project(2.4, -10);
+          this.spawnParticles(p1.wx, p1.wy + 1.2, -16, 32, 0x38bdf8, 15);
+          this.spawnShockwave(p1.wx, -16, 0x38bdf8, 9.0, p1.wy);
+          this.spawnShockwave(p2.wx, -24, 0xf59e0b, 6.5, p2.wy);
+          this.spawnShockwave(p3.wx, -10, 0xf59e0b, 6.5, p3.wy);
           break;
+        }
         case 'player_hurt':
         case 'armor_break':
-          this.spawnParticles(ev.x, 1.0, ev.z, 16, ev.type === 'armor_break' ? 0x38bdf8 : 0xef4444, 9);
-          this.spawnShockwave(ev.x, ev.z, ev.type === 'armor_break' ? 0x38bdf8 : 0xef4444, 3.4);
+          this.spawnParticles(wx, wy + 1.0, ev.z, 16, ev.type === 'armor_break' ? 0x38bdf8 : 0xef4444, 9);
+          this.spawnShockwave(wx, ev.z, ev.type === 'armor_break' ? 0x38bdf8 : 0xef4444, 3.4, wy);
           break;
         case 'squad_loss':
-          this.spawnParticles(ev.x, 0.9, ev.z, 10, 0x60a5fa, 7);
+          this.spawnParticles(wx, wy + 0.9, ev.z, 10, 0x60a5fa, 7);
           break;
         case 'overdrive':
         case 'field_clear':
-          this.spawnShockwave(ev.x, ev.z, 0xfacc15, 4.6);
+          this.spawnShockwave(wx, ev.z, 0xfacc15, 4.6, wy);
           break;
       }
     }
@@ -1055,18 +1184,61 @@ export class BattlefieldEngine {
 
   private syncScene(sim: GameSimulation, dt: number): void {
     this.applyBiomeTheme(sim.biome);
-    this.consumeEvents(sim.events);
+    this.consumeEvents(sim.events, sim.distance, sim.biome);
 
-    // Scroll road, guardrails & open-sky flanking Sector Rib Towers cleanly in front of camera
+    // Scroll curving road, guardrails, terraced countryside/mountain skirts & roadside landmarks
+    this.updateCurvedWorldGeometry(sim.distance, sim.biome);
     this.roadTex.offset.y = (sim.distance * 0.145) % 1;
-    this.railTex.offset.x = -(sim.distance * 0.24) % 1;
-    for (let i = 0; i < this.sectorArches.length; i++) {
-      const z = -6 - (((sim.distance * 1.15 + i * 34) % 136 + 136) % 136);
-      this.sectorArches[i].position.z = z;
+    this.railTex.offset.y = (sim.distance * 0.145) % 1;
+    this.terrainTex.offset.y = (sim.distance * 0.085) % 1;
+
+    // Scroll & align biome-specific 3D roadside landmarks along the curved path (strictly in front of camera)
+    const activeSlots = this.biomeScenery[sim.biome] ?? [];
+    for (let i = 0; i < activeSlots.length; i++) {
+      const slot = activeSlots[i];
+      const z = -4 - (((sim.distance * 1.05 + slot.zSeed) % 130 + 130) % 130);
+      const rs = sampleRoadTransform(z, sim.distance, sim.biome);
+      slot.group.position.set(
+        rs.offsetX + slot.side * slot.lateralOffset,
+        rs.offsetY + slot.baseYOffset,
+        z,
+      );
+      if (slot.spinPart) {
+        slot.spinPart.rotation.z -= dt * (sim.biome === 'meadow' ? 1.15 : 1.8);
+      }
+      if (slot.waterfallTex) {
+        slot.waterfallTex.offset.y = (sim.time * 0.95) % 1;
+      }
     }
-    for (let i = 0; i < this.pylonCrystals.length; i++) {
-      this.pylonCrystals[i].rotation.y = sim.time * 1.4 + i * 0.5;
+
+    if (sim.biome === 'harbor') {
+      for (let i = 0; i < this.sectorArches.length; i++) {
+        const z = -6 - (((sim.distance * 1.15 + i * 34) % 136 + 136) % 136);
+        const rs = sampleRoadTransform(z, sim.distance, sim.biome);
+        this.sectorArches[i].position.set(rs.offsetX, rs.offsetY, z);
+        this.sectorArches[i].rotation.y = rs.yaw;
+      }
     }
+
+    // Update Ambient Drifting Petals / Pollen / Mist Sparkles (delicate & never obscuring gates)
+    const moteScale = sim.biome === 'mountain' ? 0.95 : sim.biome === 'village' ? 1.05 : 0.85;
+    for (let i = 0; i < MAX_AMBIENT_MOTES; i++) {
+      const m = this.ambientSeeds[i];
+      const mz = -3 - (((sim.distance * 0.72 + -m.z + sim.time * 2.5 * m.speed) % 68 + 68) % 68);
+      const rs = sampleRoadTransform(mz, sim.distance, sim.biome);
+      const mx = rs.offsetX + m.x + Math.sin(sim.time * 1.6 * m.speed + m.phase) * 1.6;
+      const my =
+        rs.offsetY +
+        0.5 +
+        ((m.y - sim.time * (sim.biome === 'village' ? 0.75 : 0.35) * m.speed) % 6.5 + 6.5) % 6.5;
+      _pos.set(mx, my, mz);
+      _euler.set(sim.time * 1.8 + m.phase, sim.time * 2.2 + m.phase, sim.time + m.phase);
+      _quat.setFromEuler(_euler);
+      _scale.setScalar(moteScale);
+      _mat4.compose(_pos, _quat, _scale);
+      this.ambientInstanced.setMatrixAt(i, _mat4);
+    }
+    this.ambientInstanced.instanceMatrix.needsUpdate = true;
 
     // Live 3D Weapon Morphing on Captain!
     if (this.activeWeapon !== sim.primaryWeapon) {
@@ -1151,7 +1323,7 @@ export class BattlefieldEngine {
       }
     }
 
-    // Sync Gates
+    // Sync Gates (curved along the winding road!)
     const liveGateIds = new Set<number>();
     for (const g of sim.gates) {
       liveGateIds.add(g.id);
@@ -1160,7 +1332,9 @@ export class BattlefieldEngine {
         vis = this.createGateVisual(g);
         this.gateVisuals.set(g.id, vis);
       }
-      vis.group.position.set(g.x, 0, g.z);
+      const grs = sampleRoadTransform(g.z, sim.distance, sim.biome);
+      vis.group.position.set(grs.offsetX + g.x, grs.offsetY, g.z);
+      vis.group.rotation.y = grs.yaw;
       const pulse = g.hitFlash > 0 ? 1 + g.hitFlash * 0.65 : 1;
       vis.group.scale.set(pulse, pulse, 1);
       this.redrawGateCanvas(vis, g);
@@ -1185,7 +1359,13 @@ export class BattlefieldEngine {
         mesh = this.createEnemyVisual(e);
         this.enemyVisuals.set(e.id, mesh);
       }
-      mesh.position.set(e.x, e.dead ? Math.max(0, e.koTimer * 2.2) : 0, e.z);
+      const ers = sampleRoadTransform(e.z, sim.distance, sim.biome);
+      mesh.position.set(
+        ers.offsetX + e.x,
+        ers.offsetY + (e.dead ? Math.max(0, e.koTimer * 2.2) : 0),
+        e.z,
+      );
+      mesh.rotation.y = ers.yaw;
       if (e.dead) {
         mesh.rotation.x = -(1 - e.koTimer / 0.34) * 1.4;
         mesh.scale.setScalar(Math.max(0.05, e.koTimer / 0.34));
@@ -1250,7 +1430,8 @@ export class BattlefieldEngine {
         hv = this.createHazardVisual(h);
         this.hazardVisuals.set(h.id, hv);
       }
-      hv.group.position.set(h.x, 0, h.z);
+      const hrs = sampleRoadTransform(h.z, sim.distance, sim.biome);
+      hv.group.position.set(hrs.offsetX + h.x, hrs.offsetY, h.z);
       if (h.kind === 'mortar') {
         const prog = h.triggered ? 1 : 1 - Math.max(0, h.windup) / Math.max(0.01, h.maxWindup);
         if (hv.fillMesh && hv.fillMat && hv.ringMat && hv.shellMesh) {
@@ -1261,12 +1442,16 @@ export class BattlefieldEngine {
             hv.fillMat.opacity = 0.72;
             hv.shellMesh.visible = false;
           } else {
-            hv.ringMat.color.setHex(0xef4444);
+            hv.ringMat.color.setHex(h.style === 'boulder' ? 0xf59e0b : 0xef4444);
             hv.ringMat.opacity = 0.65 + Math.sin(sim.time * 26) * 0.25;
             hv.fillMat.opacity = 0.16 + prog * 0.36;
             hv.shellMesh.visible = true;
-            // Arcing descending mortar shell!
+            // Arcing descending mortar shell or tumbling alpine cliff boulder!
             hv.shellMesh.position.y = Math.max(0.25, (1 - prog) * (1 - prog) * 16 + 0.25);
+            if (h.style === 'boulder') {
+              hv.shellMesh.rotation.x = sim.time * 8.5;
+              hv.shellMesh.rotation.z = sim.time * 6.2;
+            }
           }
         }
       } else if (hv.orbRing) {
@@ -1293,11 +1478,14 @@ export class BattlefieldEngine {
       if (this.bossVisual) {
         const b = sim.boss;
         const bv = this.bossVisual;
+        const brs = sampleRoadTransform(b.z, sim.distance, sim.biome);
         bv.group.position.set(
-          b.x,
-          b.dead ? -((1 - b.koTimer) * 2.5) : Math.sin(sim.time * (b.phase2 ? 4.2 : 2.6)) * 0.16,
+          brs.offsetX + b.x,
+          brs.offsetY +
+            (b.dead ? -((1 - b.koTimer) * 2.5) : Math.sin(sim.time * (b.phase2 ? 4.2 : 2.6)) * 0.16),
           b.z,
         );
+        bv.group.rotation.y = brs.yaw;
         bv.group.rotation.x = b.dead ? -(1 - b.koTimer) * 1.1 : 0;
 
         // Physically slide chest armor shutters open when Core is Exposed!
@@ -1376,7 +1564,10 @@ export class BattlefieldEngine {
             this.scene.add(dg);
             bv.dangerMeshes.set(dz.id, dg);
           }
-          dg.position.set(dz.x, 0.055, (dz.zStart + dz.zEnd) * 0.5);
+          const dzZ = (dz.zStart + dz.zEnd) * 0.5;
+          const dzrs = sampleRoadTransform(dzZ, sim.distance, sim.biome);
+          dg.position.set(dzrs.offsetX + dz.x, dzrs.offsetY + 0.055, dzZ);
+          dg.rotation.y = dzrs.yaw;
           const groundMesh = dg.getObjectByName('ground') as THREE.Mesh;
           const beamMesh = dg.getObjectByName('beam') as THREE.Mesh;
           const gMat = groundMesh.material as THREE.MeshBasicMaterial;
@@ -1412,7 +1603,8 @@ export class BattlefieldEngine {
         mesh = this.createPickupVisual(pk);
         this.pickupVisuals.set(pk.id, mesh);
       }
-      mesh.position.set(pk.x, Math.sin(sim.time * 4.5 + pk.id) * 0.16, pk.z);
+      const pkrs = sampleRoadTransform(pk.z, sim.distance, sim.biome);
+      mesh.position.set(pkrs.offsetX + pk.x, pkrs.offsetY + Math.sin(sim.time * 4.5 + pk.id) * 0.16, pk.z);
       mesh.rotation.y = sim.time * (pk.kind === 'boss_chest' ? 1.5 : 2.2);
       const s1 = mesh.getObjectByName('spin');
       if (s1) s1.rotation.z = sim.time * 3.8;
@@ -1459,8 +1651,9 @@ export class BattlefieldEngine {
     this.projInstanced.count = pCount;
     for (let i = 0; i < pCount; i++) {
       const p = sim.projectiles[i];
-      _pos.set(p.x, p.y, p.z);
-      _euler.set(0, Math.atan2(p.vx, p.vz), 0);
+      const prs = sampleRoadTransform(p.z, sim.distance, sim.biome);
+      _pos.set(prs.offsetX + p.x, prs.offsetY + p.y, p.z);
+      _euler.set(0, Math.atan2(p.vx, p.vz) + prs.yaw, 0);
       _quat.setFromEuler(_euler);
       const isIon = p.weaponId === 'ion_beam';
       const isHoming = p.weaponId === 'homing_pod';
@@ -1518,18 +1711,26 @@ export class BattlefieldEngine {
       }
     }
 
-    // Dynamic Camera Follow, Portrait Framing, Overdrive FOV Surge & Trauma-Squared Shake
+    // Dynamic Curved-Road Camera Follow, Scenic Turn Look-Ahead, Banking & Trauma-Squared Shake
     const isPortrait = this.camera.aspect < 0.72;
     const isNarrow = this.camera.aspect < 1.0;
-    const camTargetX = sim.playerX * (isPortrait ? 0.55 : 0.32);
-    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, camTargetX, 7.5, dt);
+    const aheadRoad = sampleRoadTransform(-18.5, sim.distance, sim.biome);
+    const curveProfile = ROAD_CURVE_PROFILES[sim.biome] ?? ROAD_CURVE_PROFILES.meadow;
+    const camTargetX = sim.playerX * (isPortrait ? 0.55 : 0.34) + aheadRoad.offsetX * 0.14;
+    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, camTargetX, 7.2, dt);
     const shake = this.screenShakeEnabled ? sim.cameraTrauma * sim.cameraTrauma : 0;
     const sx = (Math.random() - 0.5) * shake * 0.75;
     const sy = (Math.random() - 0.5) * shake * 0.55;
-    this.camera.position.y = (isPortrait ? 8.9 : 7.65) + sy;
+    this.camera.position.y = (isPortrait ? 8.95 : 7.68) + sy;
     this.camera.position.z = isPortrait ? 14.0 : 12.6;
-    this.camera.lookAt(this.camera.position.x * 0.62 + sx, 1.25 + sy * 0.5, -15.5);
-    this.camera.rotation.z += -THREE.MathUtils.clamp(sim.playerVx * 0.004, -0.04, 0.04);
+    this.camera.lookAt(
+      this.camera.position.x * 0.52 + aheadRoad.offsetX * 0.36 + sx,
+      1.35 + aheadRoad.offsetY * 0.38 + sy * 0.5,
+      -17.5,
+    );
+    const turnBank = -aheadRoad.turnSignal * curveProfile.bankMax;
+    this.camera.rotation.z +=
+      -THREE.MathUtils.clamp(sim.playerVx * 0.004, -0.04, 0.04) + turnBank;
 
     const baseFov = isPortrait ? 68 : isNarrow ? 58 : 46;
     const desiredFov = baseFov + (sim.overdriveTimer > 0 ? 4.4 : 0);
@@ -1539,7 +1740,7 @@ export class BattlefieldEngine {
     }
 
     if (this.onCameraParallax) {
-      this.onCameraParallax(this.camera.position.x / 4.5);
+      this.onCameraParallax((this.camera.position.x + aheadRoad.offsetX * 0.35) / 5.2);
     }
   }
 
@@ -1633,11 +1834,21 @@ export class BattlefieldEngine {
     this.hazardVisuals.clear();
 
     this.sculptor.dispose();
-    this.roadTex.dispose();
-    this.railTex.dispose();
+    this.scenerySculptor.dispose();
+    const disposedTex = new Set<THREE.Texture>();
+    for (const pack of Object.values(this.biomeTextures)) {
+      for (const t of [pack.road, pack.curb, pack.terrain]) {
+        if (!disposedTex.has(t)) {
+          disposedTex.add(t);
+          t.dispose();
+        }
+      }
+    }
     this.shadowTex.dispose();
     this.meBadgeTex.dispose();
     this.roadMat.dispose();
+    this.curbMat.dispose();
+    this.terrainMat.dispose();
     this.railAccentMat.dispose();
     this.breachMatLeft.dispose();
     this.breachMatRight.dispose();

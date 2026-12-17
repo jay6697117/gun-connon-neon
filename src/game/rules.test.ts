@@ -17,8 +17,16 @@ import {
   stepSimulation,
   triggerSupportStrike,
 } from './rules';
-import { createDefaultProfile, purchaseBaseUpgrade } from './storage';
-import { GateEntity, InputState } from './types';
+import { sampleRoadTransform } from './roadCurve';
+import {
+  buildLocalRankings,
+  createDefaultProfile,
+  findHallRankForScore,
+  purchaseBaseUpgrade,
+  reconcileHallOfFame,
+  recordCompletedRun,
+} from './storage';
+import { GateEntity, InputState, RunRecord } from './types';
 
 const IDLE_INPUT: InputState = {
   moveAxis: 0,
@@ -166,7 +174,7 @@ test('Boss spawn, Phase 2 Enrage at 50% HP, anti-melt pacing, Boss kill -> Draft
   const applied = applyDraftCard(sim, 0);
   assert.equal(applied, true);
   assert.equal(sim.phase, 'playing');
-  assert.equal(sim.biome, 'foundry');
+  assert.equal(sim.biome, 'village');
 });
 
 test('Late-game anti-snowball: strict soft caps, Artillery mortar threat, and Tier 4 Boss tension', () => {
@@ -229,4 +237,101 @@ test('Late-game anti-snowball: strict soft caps, Artillery mortar threat, and Ti
   assert.notEqual(sim.boss, null);
   const estDps = estimatePlayerDps(sim);
   assert.equal((sim.boss?.maxHp ?? 0) >= estDps * 12, true);
+});
+
+test('Curved road math keeps player station anchored at z=0 while bending ahead across biomes', () => {
+  const biomes = ['meadow', 'village', 'mountain', 'harbor', 'orbital'] as const;
+  for (const biome of biomes) {
+    const atPlayer = sampleRoadTransform(0, 120, biome);
+    assert.equal(atPlayer.offsetX, 0);
+    assert.equal(atPlayer.offsetY, 0);
+  }
+
+  // Mountain switchbacks should curve more dramatically ahead than royal harbor skyway
+  let maxMountainX = 0;
+  let maxHarborX = 0;
+  for (let d = 0; d < 200; d += 12) {
+    maxMountainX = Math.max(maxMountainX, Math.abs(sampleRoadTransform(-70, d, 'mountain').offsetX));
+    maxHarborX = Math.max(maxHarborX, Math.abs(sampleRoadTransform(-70, d, 'harbor').offsetX));
+  }
+  assert.equal(maxMountainX > maxHarborX * 1.8, true);
+  assert.equal(maxMountainX > 6, true);
+});
+
+test('Starting in Mountain route spawns telegraphed cliffside boulder rockfalls', () => {
+  const sim = createInitialSimulation(createDefaultProfile(), 777, 'mountain');
+  assert.equal(sim.biome, 'mountain');
+  sim.distance = 60;
+  sim.waveSpawnTimer = 99;
+  sim.gateSpawnTimer = 99;
+  sim.nextBossDistance = 9999;
+  sim.stageHazardTimer = 0.05;
+  stepSimulation(sim, IDLE_INPUT, 0.1);
+  assert.equal(
+    sim.enemyHazards.some((h) => h.kind === 'mortar' && h.style === 'boulder'),
+    true,
+    'Mountain route must trigger telegraphed cliffside boulder hazards',
+  );
+});
+
+test('Hall of Fame immediately records first run, backfills legacy history, and never evicts top score', () => {
+  let profile = createDefaultProfile();
+  profile.callsign = '云崖游侠';
+
+  // 1) Completing first run immediately appears on Hall of Fame at Rank #1
+  const firstRun: RunRecord = {
+    id: 'run_first',
+    score: 12850,
+    distance: 420,
+    bosses: 1,
+    kills: 48,
+    weaponId: 'blue_falcon',
+    biome: 'meadow',
+    creditsEarned: 90,
+    timestamp: 1000,
+  };
+  profile = recordCompletedRun(profile, firstRun);
+  const rank1 = findHallRankForScore(profile, firstRun.id, firstRun.score);
+  assert.equal(rank1, 1);
+
+  const rankingsAfterOne = buildLocalRankings(profile, '蓝隼指挥官');
+  assert.equal(rankingsAfterOne.length, 1);
+  assert.equal(rankingsAfterOne[0].id, 'run_first');
+  assert.equal(rankingsAfterOne[0].score, 12850);
+  assert.equal(rankingsAfterOne[0].name, '云崖游侠');
+  assert.equal(rankingsAfterOne[0].biome, 'meadow');
+
+  // 2) Legacy profile with history only (empty hallOfFame) auto-reconciles into Hall of Fame
+  const legacyReconciled = reconcileHallOfFame([], profile.history, '旧档指挥官', 12850);
+  assert.equal(legacyReconciled.length, 1);
+  assert.equal(legacyReconciled[0].score, 12850);
+
+  // 3) Playing 35 subsequent lower-score runs pushes run_first out of 30-entry history,
+  //    but Hall of Fame permanently preserves the all-time high score at Rank #1!
+  for (let i = 0; i < 35; i++) {
+    profile = recordCompletedRun(profile, {
+      id: `run_low_${i}`,
+      score: 1000 + i * 50,
+      distance: 100 + i,
+      bosses: 0,
+      kills: 12,
+      weaponId: 'nova_shotgun',
+      biome: 'village',
+      creditsEarned: 20,
+      timestamp: 2000 + i * 100,
+    });
+  }
+  assert.equal(profile.history.some((r) => r.id === 'run_first'), false);
+  const topBoard = buildLocalRankings(profile, '蓝隼指挥官');
+  assert.equal(topBoard[0].id, 'run_first');
+  assert.equal(topBoard[0].score, 12850);
+
+  // 4) Fatal damage preserves previousBest in runStats
+  const sim = createInitialSimulation(profile, 808, 'village');
+  sim.score = 4500;
+  sim.armor = 0;
+  applyPlayerDamage(sim, 999, true, profile.personalBest);
+  assert.equal(sim.phase, 'gameover');
+  assert.equal(sim.runStats?.bestScore, 12850);
+  assert.equal(sim.runStats?.isNewBest, false);
 });

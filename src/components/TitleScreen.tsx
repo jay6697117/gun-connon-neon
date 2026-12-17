@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { BookOpen, Globe, Settings, Trophy, Volume2, VolumeX } from 'lucide-react';
-import { TITLE_KEY_ART_URL } from '../game/config';
+import { BookOpen, Compass, Globe, Settings, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { BIOMES, TITLE_KEY_ART_URL } from '../game/config';
 import { getDict } from '../game/i18n';
-import { LeaderboardEntry, PlayerProfile } from '../game/types';
+import { BiomeId, LeaderboardEntry, PlayerProfile } from '../game/types';
 import {
   CaptainAvatarSvg,
   CreditsStarSvg,
@@ -13,6 +13,8 @@ import {
 interface TitleScreenProps {
   profile: PlayerProfile;
   leaderboard: LeaderboardEntry[];
+  selectedBiome: BiomeId;
+  onSelectBiome: (biome: BiomeId) => void;
   onStart: () => void;
   onOpenModal: (modal: 'base' | 'history' | 'guide' | 'settings' | 'rankings' | 'callsign') => void;
   onToggleLanguage: () => void;
@@ -22,6 +24,8 @@ interface TitleScreenProps {
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   profile,
   leaderboard,
+  selectedBiome,
+  onSelectBiome,
   onStart,
   onOpenModal,
   onToggleLanguage,
@@ -29,7 +33,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 }) => {
   const dict = getDict(profile.settings.language);
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -38,6 +42,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     setParallax({ x: -nx * 12, y: -ny * 7 });
   };
 
+  const activeBiomeCfg = BIOMES.find((b) => b.id === selectedBiome) ?? BIOMES[0];
+  const activeRouteMeta = dict.biomeRoutes[activeBiomeCfg.id];
+  const heroArtUrl =
+    selectedBiome === 'harbor' ? TITLE_KEY_ART_URL : activeBiomeCfg.backdropUrl;
   const top10 = leaderboard.slice(0, 10);
 
   return (
@@ -45,32 +53,33 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       onPointerMove={handlePointerMove}
       className="fixed inset-0 z-20 overflow-hidden bg-[#0a1d4a] text-white"
     >
-      {/* Full-bleed Sci-Fi Royal 3D Key Art */}
+      {/* Full-bleed Live-Preview Biome Vista Backdrop */}
       <div
         className="absolute inset-[-18px] transition-transform duration-200 ease-out"
         style={{
           transform: `translate3d(${parallax.x}px, ${parallax.y}px, 0) scale(1.03)`,
         }}
       >
-        {!imgFailed ? (
+        {!failedUrls[heroArtUrl] ? (
           <img
-            src={TITLE_KEY_ART_URL}
-            alt="枪火军团 GATEFRONT 未来战甲海报"
+            key={heroArtUrl}
+            src={heroArtUrl}
+            alt={dict.biomes[activeBiomeCfg.id]}
             referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover object-center"
+            onError={() => setFailedUrls((prev) => ({ ...prev, [heroArtUrl]: true }))}
+            className="w-full h-full object-cover object-center transition-opacity duration-500"
           />
         ) : (
           <div className="w-full h-full bg-gradient-to-br from-[#133b8c] via-[#0c2561] to-[#061233]" />
         )}
       </div>
 
-      {/* Measured contrast gradient framing the left negative space & right rank dock */}
+      {/* Measured contrast gradient framing the left controls & right Hall of Fame dock */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'linear-gradient(90deg, rgba(6, 18, 50, 0.86) 0%, rgba(8, 25, 68, 0.55) 33%, rgba(8, 25, 68, 0.05) 56%, rgba(6, 18, 50, 0.48) 100%)',
+            'linear-gradient(90deg, rgba(6, 18, 50, 0.88) 0%, rgba(8, 25, 68, 0.58) 36%, rgba(8, 25, 68, 0.08) 58%, rgba(6, 18, 50, 0.62) 100%)',
         }}
       />
 
@@ -141,36 +150,70 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       </div>
 
       {/* MAIN ASYMMETRIC HERO ARENA */}
-      <div className="relative z-10 h-[calc(100%-122px)] flex items-center justify-between px-5 sm:px-8 lg:px-9">
-        {/* Left Third: Royal-Tech Emblem + Chunky Crown-Gold Play CTA + Base / History */}
-        <div className="w-full max-w-[396px] flex flex-col items-center sm:items-start">
-          <GatefrontLogoSvg className="w-[310px] sm:w-[390px] h-auto drop-shadow-[0_10px_22px_rgba(3,10,28,0.72)]" />
+      <div className="relative z-10 h-[calc(100%-122px)] flex items-center justify-between px-4 sm:px-8 lg:px-9 gap-4">
+        {/* Left Third: Royal-Tech Emblem + 5-Route Selector + Chunky Crown-Gold Play CTA */}
+        <div className="w-full max-w-[420px] flex flex-col items-center sm:items-start">
+          <GatefrontLogoSvg className="w-[285px] sm:w-[372px] h-auto drop-shadow-[0_10px_22px_rgba(3,10,28,0.72)]" />
 
-          <div className="mt-4 w-full flex flex-col gap-3.5">
-            {/* Primary Chunky 3D Battle CTA */}
-            <div>
-              <div className="mb-1.5 text-center text-xs font-black tracking-widest text-sky-200 royal-text-stroke-sm">
-                {dict.endlessSolo}
-              </div>
-              <button
-                type="button"
-                data-start="true"
-                onClick={onStart}
-                className="w-full h-[68px] rounded-2xl royal-btn-gold royal-gloss-strip text-white font-display font-black text-3xl tracking-wider cursor-pointer flex items-center justify-center gap-2.5 whitespace-nowrap"
-              >
-                <span className="royal-text-stroke">{dict.play}</span>
-                <span aria-hidden="true" className="text-2xl royal-text-stroke">
-                  »
+          <div className="mt-3 w-full flex flex-col gap-3">
+            {/* Compact 5-Route Starting Biome Selector */}
+            <div className="royal-panel rounded-2xl p-2.5">
+              <div className="flex items-center justify-between text-[11px] font-black text-sky-200 mb-1.5 px-0.5">
+                <span className="flex items-center gap-1.5 royal-text-stroke-sm">
+                  <Compass className="w-3.5 h-3.5 text-amber-300" />
+                  {dict.selectRouteLabel}
                 </span>
-              </button>
+                <span className="text-amber-300 royal-text-stroke-sm truncate max-w-[180px]">
+                  {dict.biomes[activeBiomeCfg.id]}
+                </span>
+              </div>
+              <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label={dict.selectRouteLabel}>
+                {BIOMES.map((b) => {
+                  const active = b.id === selectedBiome;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      data-biome-option={b.id}
+                      onClick={() => onSelectBiome(b.id)}
+                      className={`h-9 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap px-1 ${
+                        active
+                          ? 'royal-btn-gold text-[#061026] scale-[1.03]'
+                          : 'bg-[#091a40]/90 border-2 border-[#1b3a78] text-sky-100 hover:border-amber-300/70'
+                      }`}
+                    >
+                      {dict.biomeRoutes[b.id].short}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-1.5 px-1 flex items-center justify-between gap-2 text-[11px] font-bold">
+                <span className="text-amber-200 truncate">{activeRouteMeta.style}</span>
+                <span className="text-emerald-300 truncate">{activeRouteMeta.modifier}</span>
+              </div>
             </div>
 
+            {/* Primary Chunky 3D Battle CTA */}
+            <button
+              type="button"
+              data-start="true"
+              onClick={onStart}
+              className="w-full h-[64px] rounded-2xl royal-btn-gold royal-gloss-strip text-white font-display font-black text-3xl tracking-wider cursor-pointer flex items-center justify-center gap-2.5 whitespace-nowrap"
+            >
+              <span className="royal-text-stroke">{dict.play}</span>
+              <span aria-hidden="true" className="text-2xl royal-text-stroke">
+                »
+              </span>
+            </button>
+
             {/* Secondary Chunky 3D Actions: History & Base */}
-            <div className="grid grid-cols-2 gap-3 mt-1">
+            <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => onOpenModal('history')}
-                className="h-13 px-4 rounded-2xl royal-btn-cobalt royal-gloss-strip text-sm font-black text-white royal-text-stroke-sm flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                className="h-12 px-4 rounded-2xl royal-btn-cobalt royal-gloss-strip text-sm font-black text-white royal-text-stroke-sm flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <span>{dict.history}</span>
                 <span className="text-xs font-mono-num text-sky-100">({profile.runsCompleted})</span>
@@ -178,29 +221,35 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenModal('base')}
-                className="h-13 px-4 rounded-2xl royal-btn-emerald royal-gloss-strip text-sm font-black text-white royal-text-stroke-sm flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                className="h-12 px-4 rounded-2xl royal-btn-emerald royal-gloss-strip text-sm font-black text-white royal-text-stroke-sm flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <span>{dict.base}</span>
                 <span className="text-xs font-mono-num text-amber-200">★ {profile.credits}</span>
               </button>
             </div>
 
-            {/* Mobile-only Rankings button */}
-            <div className="flex lg:hidden gap-2.5 mt-0.5">
+            {/* Mobile-only Rankings button (< 768px) */}
+            <div className="flex md:hidden gap-2.5">
               <button
                 type="button"
                 onClick={() => onOpenModal('rankings')}
                 className="flex-1 h-11 px-4 rounded-xl royal-btn-slate text-sm font-black text-amber-300 royal-text-stroke-sm flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <Trophy className="w-4 h-4 text-amber-300" />
-                <span>{dict.rankings}</span>
+                <span>
+                  {dict.rankings}
+                  {leaderboard.length > 0 ? ` (${leaderboard.length})` : ''}
+                </span>
               </button>
             </div>
           </div>
         </div>
 
-        {/* Right Flank: Personal Hall of Fame Card (Desktop) */}
-        <div className="hidden lg:flex flex-col w-[276px] rounded-3xl royal-panel-gold overflow-hidden">
+        {/* Right Flank: Personal Hall of Fame Card (Desktop & Tablet >= 768px) */}
+        <div
+          data-testid="hall-of-fame-dock"
+          className="hidden md:flex flex-col w-[262px] lg:w-[294px] rounded-3xl royal-panel-gold overflow-hidden shrink-0"
+        >
           <button
             type="button"
             onClick={() => onOpenModal('rankings')}
@@ -238,7 +287,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-6 flex items-center justify-center font-mono-num font-black">
+                      <span className="w-5 flex items-center justify-center font-mono-num font-black shrink-0">
                         {idx === 0 ? (
                           <RoyalCrownSvg color="#FACC15" className="w-5 h-4" />
                         ) : idx === 1 ? (
@@ -249,11 +298,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                           <span className="text-sky-300">{idx + 1}</span>
                         )}
                       </span>
-                      <span className="truncate max-w-[138px]">
-                        {entry.distance}m · B×{entry.bosses}
-                      </span>
+                      <div className="min-w-0 leading-tight">
+                        <div className="truncate max-w-[138px] text-[11px] font-black">
+                          {entry.name}
+                        </div>
+                        <div className="truncate max-w-[138px] text-[10px] font-mono-num text-sky-300/85">
+                          {entry.biome ? `${dict.biomeRoutes[entry.biome].short} · ` : ''}
+                          {entry.distance}m · B×{entry.bosses}
+                        </div>
+                      </div>
                     </div>
-                    <span className="font-mono-num font-black text-amber-300">
+                    <span className="font-mono-num font-black text-amber-300 shrink-0 pl-1">
                       {entry.score.toLocaleString()}
                     </span>
                   </div>

@@ -108,18 +108,26 @@ export function estimatePlayerDps(sim: GameSimulation): number {
   return primaryDps * fusedFactor * cleaveFactor;
 }
 
-export function createInitialSimulation(profile: PlayerProfile, seed = 1337): GameSimulation {
+export function createInitialSimulation(
+  profile: PlayerProfile,
+  seed = 1337,
+  forcedBiome?: GameSimulation['biome'],
+): GameSimulation {
   const up = profile.baseUpgrades;
   const baseMaxHp = 100 + up.captainHp * 10;
   const startArmor = up.startingArmor;
   const startEnergy = clamp(15 + up.supportEnergy * 10, 0, 100);
 
+  const requestedBiome = forcedBiome ?? profile.settings.startingBiome ?? BIOMES[0].id;
+  const foundIdx = BIOMES.findIndex((b) => b.id === requestedBiome);
+  const startBiomeIndex = foundIdx >= 0 ? foundIdx : 0;
+
   const sim: GameSimulation = {
     phase: 'playing',
     time: 0,
     distance: 0,
-    biomeIndex: 0,
-    biome: BIOMES[0].id,
+    biomeIndex: startBiomeIndex,
+    biome: BIOMES[startBiomeIndex].id,
     threatLevel: 1,
     playerX: 0,
     playerVx: 0,
@@ -176,6 +184,8 @@ export function createInitialSimulation(profile: PlayerProfile, seed = 1337): Ga
     breachKills: 0,
     counterWarnSide: null,
     counterWarnTimer: 0,
+    startBiomeIndex,
+    stageHazardTimer: 6.5,
     bossesDefeated: 0,
     nextBossDistance: 210,
     bossWarningTimer: 0,
@@ -716,8 +726,9 @@ export function applyDraftCard(sim: GameSimulation, cardIndex: number): boolean 
       break;
   }
 
-  sim.biomeIndex = sim.bossesDefeated % BIOMES.length;
+  sim.biomeIndex = (sim.startBiomeIndex + sim.bossesDefeated) % BIOMES.length;
   sim.biome = BIOMES[sim.biomeIndex].id;
+  sim.stageHazardTimer = 5.0;
   sim.threatLevel = computeThreatLevel(sim.bossesDefeated, sim.distance);
   sim.draftCards = [];
   sim.phase = 'playing';
@@ -833,10 +844,21 @@ export function applyGatePass(sim: GameSimulation, gate: GateEntity): void {
     sim.combo += wasFlipped ? 3 : 1;
     sim.maxCombo = Math.max(sim.maxCombo, sim.combo);
     sim.perfectGates += 1;
-    sim.creditsEarned += wasFlipped ? 4 : 2;
-    sim.score += (wasFlipped ? 600 : 250) * getComboMultiplier(sim.combo);
+    const scoreBiomeMult =
+      sim.biome === 'orbital' ? 1.25 : sim.biome === 'mountain' ? 1.2 : 1.0;
+    const creditBonus = sim.biome === 'mountain' ? 1 : 0;
+    sim.creditsEarned += (wasFlipped ? 4 : 2) + creditBonus;
+    sim.score += Math.round((wasFlipped ? 600 : 250) * getComboMultiplier(sim.combo) * scoreBiomeMult);
     const chargeScale = Math.max(0.55, 1 - sim.bossesDefeated * 0.08);
-    sim.supportEnergy = clamp(sim.supportEnergy + (wasFlipped ? 11 : 5) * chargeScale, 0, 100);
+    const villageBonus = sim.biome === 'village' && wasFlipped ? 12 : 0;
+    sim.supportEnergy = clamp(
+      sim.supportEnergy + (wasFlipped ? 11 : 5) * chargeScale + villageBonus,
+      0,
+      100,
+    );
+    if (sim.biome === 'village' && wasFlipped) {
+      sim.hp = Math.min(sim.maxHp, sim.hp + 6);
+    }
 
     if (sim.gatesPassed <= 3 || wasFlipped) {
       triggerOverdrive(sim, wasFlipped ? 2.1 : 1.4);
@@ -944,7 +966,7 @@ export function applyGatePass(sim: GameSimulation, gate: GateEntity): void {
 }
 
 function triggerOverdrive(sim: GameSimulation, duration: number): void {
-  const extra = sim.overdriveHealLevel * 0.3;
+  const extra = sim.overdriveHealLevel * 0.3 + (sim.biome === 'harbor' ? 0.5 : 0);
   sim.overdriveTimer = Math.max(sim.overdriveTimer, duration + extra);
   if (sim.overdriveHealLevel > 0 && sim.overdriveHealCooldown <= 0) {
     sim.overdriveHealCooldown = 3.2;
@@ -996,7 +1018,12 @@ export function triggerSupportStrike(sim: GameSimulation): boolean {
   return true;
 }
 
-export function applyPlayerDamage(sim: GameSimulation, rawAmount: number, isHeavyDanger: boolean): void {
+export function applyPlayerDamage(
+  sim: GameSimulation,
+  rawAmount: number,
+  isHeavyDanger: boolean,
+  previousBest = 0,
+): void {
   if (sim.phase !== 'playing' || sim.invulnTimer > 0) return;
 
   // Armor absorbs hits first, with Stage 2+ heavy-danger chip bleed & Tier 4+ double-shatter!
@@ -1013,7 +1040,7 @@ export function applyPlayerDamage(sim: GameSimulation, rawAmount: number, isHeav
       const chip = Math.max(5, Math.round(rawAmount * 0.22));
       sim.hp = Math.max(0, sim.hp - chip);
       if (sim.squadCount > 0) recruitSquad(sim, -1);
-      if (sim.hp <= 0) finalizeGameOver(sim, 0);
+      if (sim.hp <= 0) finalizeGameOver(sim, previousBest);
     }
     return;
   }
@@ -1046,7 +1073,7 @@ export function applyPlayerDamage(sim: GameSimulation, rawAmount: number, isHeav
   });
 
   if (sim.hp <= 0) {
-    finalizeGameOver(sim, 0);
+    finalizeGameOver(sim, previousBest);
   }
 }
 
@@ -1110,13 +1137,14 @@ function fireVolley(sim: GameSimulation): void {
             ? (nextRand(sim) - 0.5) * spec.spreadRad
             : ((p / (spec.pellets - 1)) - 0.5) * spec.spreadRad;
 
+        const projSpeed = spec.projectileSpeed * (sim.biome === 'meadow' ? 1.2 : 1.0);
         const proj: ProjectileEntity = {
           id: sim.nextEntityId++,
           x: clamp(sim.playerX + lateralOffset, -PLAYER_CLAMP_X, PLAYER_CLAMP_X),
           y: 0.95,
           z: PLAYER_Z - 1.1,
-          vx: Math.sin(pelletAngle) * spec.projectileSpeed,
-          vz: -Math.cos(pelletAngle) * spec.projectileSpeed,
+          vx: Math.sin(pelletAngle) * projSpeed,
+          vz: -Math.cos(pelletAngle) * projSpeed,
           damage: perShotDamage / spec.pellets,
           weaponId: wid,
           pierceLeft: spec.basePierce + sim.pierceCount + earlyPierce,
@@ -1180,7 +1208,9 @@ function damageEnemy(
       : enemy.archetype === 'artillery' || enemy.archetype === 'shield' || enemy.archetype === 'relay'
         ? 210
         : 100;
-    sim.score += basePts * mult;
+    const biomeScoreMult =
+      sim.biome === 'orbital' ? 1.25 : sim.biome === 'mountain' ? 1.2 : 1.0;
+    sim.score += Math.round(basePts * mult * biomeScoreMult);
     const energyGain = (enemy.isElite ? 5.2 : 1.9) * Math.max(0.55, 1 - sim.bossesDefeated * 0.08);
     sim.supportEnergy = clamp(sim.supportEnergy + energyGain, 0, 100);
 
@@ -1541,6 +1571,30 @@ export function stepSimulation(
       sim.waveSpawnTimer = Math.max(1.08, 2.85 - sim.bossesDefeated * 0.25);
       spawnWave(sim);
     }
+
+    // Cloudpeak Mountain Stage Signature Hazard: Telegraphed Cliffside Rockfall Boulders!
+    if (sim.biome === 'mountain' && sim.distance > 30) {
+      sim.stageHazardTimer -= dt;
+      if (sim.stageHazardTimer <= 0 && sim.enemyHazards.length < 6) {
+        sim.stageHazardTimer = Math.max(4.6, 7.2 - sim.bossesDefeated * 0.45);
+        const rx = clamp(sim.playerX + randRange(sim, -1.6, 1.6), -3.8, 3.8);
+        sim.enemyHazards.push({
+          id: sim.nextEntityId++,
+          kind: 'mortar',
+          style: 'boulder',
+          x: rx,
+          z: PLAYER_Z,
+          vx: 0,
+          vz: 0,
+          radius: 1.55,
+          windup: 1.18,
+          maxWindup: 1.18,
+          activeTimer: 0.3,
+          triggered: false,
+          damage: 16 + sim.bossesDefeated * 4,
+        });
+      }
+    }
   }
 
   // Update Gates
@@ -1847,7 +1901,12 @@ export function stepSimulation(
         } else {
           const baseHitDmg = e.archetype === 'charger' ? 24 : e.isElite ? 22 : 12;
           const hitDmg = Math.round(baseHitDmg * (1 + sim.bossesDefeated * 0.24));
-          applyPlayerDamage(sim, hitDmg, e.archetype === 'charger' || (e.isElite && sim.bossesDefeated >= 2));
+          applyPlayerDamage(
+            sim,
+            hitDmg,
+            e.archetype === 'charger' || (e.isElite && sim.bossesDefeated >= 2),
+            previousBest,
+          );
           e.dead = true;
           e.koTimer = 0.2;
           e.koVx = (e.x - sim.playerX) * 3;
@@ -1897,7 +1956,7 @@ export function stepSimulation(
           sim.cameraTrauma = Math.min(1, sim.cameraTrauma + 0.3);
           sim.events.push({ type: 'mortar_blast', x: hz.x, z: hz.z, value: hz.damage, heavy: true });
           if (Math.abs(sim.playerX - hz.x) <= hz.radius + 0.45) {
-            applyPlayerDamage(sim, hz.damage, true);
+            applyPlayerDamage(sim, hz.damage, true, previousBest);
           }
         }
         hz.activeTimer -= dt;
@@ -1911,7 +1970,7 @@ export function stepSimulation(
       hz.z += hz.vz * dt;
       hz.activeTimer -= dt;
       if (Math.abs(hz.z - PLAYER_Z) <= 0.9 && Math.abs(hz.x - sim.playerX) <= hz.radius + 0.65) {
-        applyPlayerDamage(sim, hz.damage, false);
+        applyPlayerDamage(sim, hz.damage, false, previousBest);
         sim.enemyHazards.splice(i, 1);
         continue;
       }
@@ -1951,7 +2010,7 @@ export function stepSimulation(
         (sim.counterWarnSide === 'left' && sim.playerX < 0) ||
         (sim.counterWarnSide === 'right' && sim.playerX > 0);
       if (!inSafeGreenLane) {
-        applyPlayerDamage(sim, 24 + sim.bossesDefeated * 4, true);
+        applyPlayerDamage(sim, 24 + sim.bossesDefeated * 4, true, previousBest);
       } else if (sim.overdriveHealLevel > 0 && sim.overdriveHealCooldown <= 0) {
         sim.overdriveHealCooldown = 3.2;
         sim.hp = Math.min(sim.maxHp, Math.round(sim.hp + (sim.maxHp - sim.hp) * 0.05));
@@ -2026,7 +2085,7 @@ export function stepSimulation(
             }
             if (!dz.hitPlayer && Math.abs(sim.playerX - dz.x) <= dz.width * 0.5) {
               dz.hitPlayer = true;
-              applyPlayerDamage(sim, 22 + b.tier * 5 + (b.phase2 ? 6 : 0), true);
+              applyPlayerDamage(sim, 22 + b.tier * 5 + (b.phase2 ? 6 : 0), true, previousBest);
             }
             dz.activeTimer -= dt;
             if (dz.activeTimer <= 0) {

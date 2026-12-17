@@ -311,9 +311,11 @@ export const GameHud: React.FC<GameHudProps> = ({
             <div className="px-4 py-1.5 rounded-xl royal-panel-gold text-xs font-black text-amber-300 royal-text-stroke-sm">
               {bannerText}
             </div>
-          ) : hud.distance < 22 && !hud.boss ? (
-            <div className="hidden md:block px-3.5 py-1 rounded-xl bg-[#091a40]/88 border-2 border-[#061026] text-xs font-bold text-sky-100 royal-text-stroke-sm">
-              {dict.gameplayHint}
+          ) : hud.distance < 28 && !hud.boss ? (
+            <div className="hidden md:flex items-center gap-2 px-3.5 py-1 rounded-xl bg-[#091a40]/90 border-2 border-[#061026] text-xs font-bold text-sky-100 royal-text-stroke-sm">
+              <span className="text-amber-300 font-black">{dict.biomeRoutes[hud.biome].style}</span>
+              <span aria-hidden="true">·</span>
+              <span className="text-emerald-300">{dict.biomeRoutes[hud.biome].modifier}</span>
             </div>
           ) : null}
 

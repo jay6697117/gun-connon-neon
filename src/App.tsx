@@ -22,6 +22,7 @@ import {
 } from './game/rules';
 import {
   buildLocalRankings,
+  findHallRankForScore,
   loadProfile,
   purchaseBaseUpgrade,
   recordCompletedRun,
@@ -29,6 +30,7 @@ import {
 } from './game/storage';
 import {
   BaseUpgradeKey,
+  BiomeId,
   GamePhase,
   GameSimulation,
   HudSnapshot,
@@ -52,6 +54,7 @@ function GatefrontGame() {
   );
   const [bannerText, setBannerText] = useState<string | null>(null);
   const [callouts, setCallouts] = useState<FloatingCallout[]>([]);
+  const [lastHallRank, setLastHallRank] = useState<number | null>(null);
   const calloutSeqRef = useRef(1);
 
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
@@ -106,7 +109,7 @@ function GatefrontGame() {
     engineRef.current?.setPreferences(profile.settings.language, profile.settings.screenShake);
   }, [profile.settings]);
 
-  const startNewRun = useCallback((fromUserGesture = true) => {
+  const startNewRun = useCallback((fromUserGesture = true, forcedBiome?: BiomeId) => {
     if (fromUserGesture) {
       soundRef.current?.unlock();
       soundRef.current?.playUiClick();
@@ -119,8 +122,9 @@ function GatefrontGame() {
     pointerWorldXRef.current = null;
     supportQueuedRef.current = false;
     runRecordedRef.current = false;
+    setLastHallRank(null);
 
-    const freshSim = createInitialSimulation(profileRef.current, Date.now() & 0xffffff);
+    const freshSim = createInitialSimulation(profileRef.current, Date.now() & 0xffffff, forcedBiome);
     simRef.current = freshSim;
     setActiveModal(null);
     setCallouts([]);
@@ -319,7 +323,10 @@ function GatefrontGame() {
                 timestamp: Date.now(),
               };
 
-              setProfile((prev) => recordCompletedRun(prev, runRecord));
+              const updatedProfile = recordCompletedRun(profileRef.current, runRecord);
+              const rank = findHallRankForScore(updatedProfile, runRecord.id, runRecord.score);
+              setProfile(updatedProfile);
+              setLastHallRank(rank);
             }
           } else {
             hudTimerRef.current += dt;
@@ -342,8 +349,10 @@ function GatefrontGame() {
     engineRef.current = engine;
 
     const params = new URLSearchParams(window.location.search);
+    const biomeParam = params.get('biome');
+    const validBiome = BIOMES.some((b) => b.id === biomeParam) ? (biomeParam as BiomeId) : undefined;
     if (params.get('autostart') === '1') {
-      startNewRun(false);
+      startNewRun(false, validBiome);
     }
 
     return () => {
@@ -491,6 +500,11 @@ function GatefrontGame() {
         <TitleScreen
           profile={profile}
           leaderboard={leaderboard}
+          selectedBiome={profile.settings.startingBiome ?? 'meadow'}
+          onSelectBiome={(biome) => {
+            handleUpdateSettings({ startingBiome: biome });
+            setHud((prev) => ({ ...prev, biome }));
+          }}
           onStart={() => startNewRun(true)}
           onOpenModal={(m) => {
             soundRef.current?.playUiClick();
@@ -543,11 +557,16 @@ function GatefrontGame() {
       {phase === 'gameover' && hud.runStats && (
         <GameOverModal
           stats={hud.runStats}
+          hallRank={lastHallRank}
           language={profile.settings.language}
           onPlayAgain={() => startNewRun(true)}
           onOpenBase={() => {
             soundRef.current?.playUiClick();
             setActiveModal('base');
+          }}
+          onOpenRankings={() => {
+            soundRef.current?.playUiClick();
+            setActiveModal('rankings');
           }}
           onHome={handleReturnHome}
         />
@@ -559,6 +578,10 @@ function GatefrontGame() {
         profile={profile}
         leaderboard={leaderboard}
         onClose={() => setActiveModal(null)}
+        onOpenCallsign={() => {
+          soundRef.current?.playUiClick();
+          setActiveModal('callsign');
+        }}
         onBuyUpgrade={handleBuyUpgrade}
         onUpdateSettings={handleUpdateSettings}
         onUpdateCallsign={handleUpdateCallsign}

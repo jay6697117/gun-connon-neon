@@ -107,9 +107,57 @@ export interface BiomeConfig {
   hemiGround: number;
   roadTint: number;
   railAccent: number;
+  terrainPrimary: number;
+  terrainSecondary: number;
+  accentHex: string;
 }
 
 export const BIOMES: BiomeConfig[] = [
+  {
+    id: 'meadow',
+    backdropUrl: '/src/assets/images/pastoral_meadow_vista_1797505417344.jpg',
+    skyTop: 0x38bdf8,
+    fogColor: 0xbbe8ff,
+    sunColor: 0xfff5d4,
+    sunIntensity: 2.55,
+    hemiSky: 0xbae6fd,
+    hemiGround: 0x4d7c0f,
+    roadTint: 0xd4b078,
+    railAccent: 0xfacc15,
+    terrainPrimary: 0x65a30d,
+    terrainSecondary: 0xfacc15,
+    accentHex: '#84cc16',
+  },
+  {
+    id: 'village',
+    backdropUrl: '/src/assets/images/blossom_village_vista_1797505417859.jpg',
+    skyTop: 0xfde68a,
+    fogColor: 0xfde8cd,
+    sunColor: 0xffe4b8,
+    sunIntensity: 2.45,
+    hemiSky: 0xfef3c7,
+    hemiGround: 0x3f6212,
+    roadTint: 0x8d97a4,
+    railAccent: 0xf43f5e,
+    terrainPrimary: 0x5c8a36,
+    terrainSecondary: 0xf9a8d4,
+    accentHex: '#fb7185',
+  },
+  {
+    id: 'mountain',
+    backdropUrl: '/src/assets/images/cloudpeak_mountain_vista_1797505419543.jpg',
+    skyTop: 0x0284c7,
+    fogColor: 0xcbe8f8,
+    sunColor: 0xfff1cc,
+    sunIntensity: 2.5,
+    hemiSky: 0x93c5fd,
+    hemiGround: 0x334155,
+    roadTint: 0x64748b,
+    railAccent: 0xf59e0b,
+    terrainPrimary: 0x3f6b47,
+    terrainSecondary: 0x64748b,
+    accentHex: '#f59e0b',
+  },
   {
     id: 'harbor',
     backdropUrl: '/src/assets/images/royal_biome_citadel_1797496891344.jpg',
@@ -121,18 +169,9 @@ export const BIOMES: BiomeConfig[] = [
     hemiGround: 0x1d4ed8,
     roadTint: 0x2a4576,
     railAccent: 0x22d3ee,
-  },
-  {
-    id: 'foundry',
-    backdropUrl: '/src/assets/images/royal_biome_reactor_1797496893877.jpg',
-    skyTop: 0xf97316,
-    fogColor: 0xfdba74,
-    sunColor: 0xffe1b0,
-    sunIntensity: 2.5,
-    hemiSky: 0xfed7aa,
-    hemiGround: 0x7c2d12,
-    roadTint: 0x453538,
-    railAccent: 0xfacc15,
+    terrainPrimary: 0x1e3a8a,
+    terrainSecondary: 0x38bdf8,
+    accentHex: '#38bdf8',
   },
   {
     id: 'orbital',
@@ -145,6 +184,9 @@ export const BIOMES: BiomeConfig[] = [
     hemiGround: 0x0f172a,
     roadTint: 0x1e2e5c,
     railAccent: 0x38bdf8,
+    terrainPrimary: 0x0f172a,
+    terrainSecondary: 0x6366f1,
+    accentHex: '#818cf8',
   },
 ];
 

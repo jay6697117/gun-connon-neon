@@ -138,17 +138,21 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 
 interface GameOverModalProps {
   stats: RunStats;
+  hallRank: number | null;
   language: Language;
   onPlayAgain: () => void;
   onOpenBase: () => void;
+  onOpenRankings: () => void;
   onHome: () => void;
 }
 
 export const GameOverModal: React.FC<GameOverModalProps> = ({
   stats,
+  hallRank,
   language,
   onPlayAgain,
   onOpenBase,
+  onOpenRankings,
   onHome,
 }) => {
   const dict = getDict(language);
@@ -188,6 +192,15 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               {dict.bestScore}: {stats.bestScore.toLocaleString()} · {dict.biomes[stats.biome]} ·{' '}
               {dict.threat} Lv.{stats.threatLevel}
             </div>
+            {hallRank !== null && (
+              <div
+                data-testid="gameover-hall-rank"
+                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-500/20 border border-amber-400/60 text-xs font-black text-amber-200"
+              >
+                <RoyalCrownSvg color="#FACC15" className="w-4 h-3.5" />
+                <span>{dict.hallRecordedBadge(hallRank)}</span>
+              </div>
+            )}
           </div>
 
           <div className="mt-3 grid grid-cols-3 gap-2.5 text-center">
@@ -227,7 +240,14 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             >
               {dict.playAgain} »
             </button>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                onClick={onOpenRankings}
+                className="h-11 rounded-xl royal-btn-cobalt text-sm font-black text-amber-200 royal-text-stroke-sm cursor-pointer"
+              >
+                {dict.viewHallOfFame}
+              </button>
               <button
                 type="button"
                 onClick={onOpenBase}
